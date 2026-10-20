@@ -2,8 +2,8 @@ name: Keep HF Space Alive
 
 on:
   schedule:
-    # Run once every 24 hours at 8:00 UTC (4:00 PM MYT)
-    - cron: '0 8 * * *'
+    # Run every 6 hours to prevent HuggingFace Space from sleeping after inactivity
+    - cron: '0 */6 * * *'
   workflow_dispatch: # Allow manual trigger
 
 permissions: {}
@@ -17,7 +17,9 @@ jobs:
           echo "Pinging WheelCheck API..."
           STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
             --max-time 120 \
-            https://sirhafizho-wheelcheck-api.hf.space/api/places?page=0\&size=1)
+            "https://sirhafizho-wheelcheck-api.hf.space/api/places?page=0&size=1")
+          curl -s -o /dev/null --max-time 30 \
+            "https://sirhafizho-wheelcheck-api.hf.space/api/places/filters" || true
           echo "Response status: $STATUS"
           if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 500 ]; then
             echo "✅ Space is alive"

@@ -7,6 +7,13 @@ spring:
     username: ${DATABASE_USERNAME:wheelcheck}
     password: ${DATABASE_PASSWORD:wheelcheck_dev}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:5}
+      minimum-idle: ${DB_POOL_MIN_IDLE:1}
+      idle-timeout: 120000
+      max-lifetime: 600000
+      keepalive-time: 60000
+      connection-timeout: 20000
   
   jpa:
     hibernate:
@@ -65,10 +72,10 @@ wheelcheck:
       app-token: ${ACCESSIBILITY_CLOUD_TOKEN:}
       base-url: https://accessibility-cloud-v2.freetls.fastly.net
     wikidata:
-      enabled: false
+      enabled: ${WIKIDATA_ENABLED:true}
       endpoint: https://query.wikidata.org/sparql
     prasarana:
-      enabled: false
+      enabled: ${PRASARANA_ENABLED:true}
       base-url: https://api.data.gov.my/gtfs-static/prasarana
       # All known Prasarana / data.gov.my GTFS feeds:
       #   rapid-rail-kl       — LRT/MRT/Monorail (Klang Valley)
@@ -76,7 +83,8 @@ wheelcheck:
       #   rapid-bus-mrtfeeder — MRT feeder buses
       #   rapid-bus-sbk       — Rapid KL South bus (Subang/Klang)
       #   rapid-bus-penang    — Rapid Penang bus
-      categories: rapid-rail-kl,rapid-bus-kl,rapid-bus-mrtfeeder,rapid-bus-sbk,rapid-bus-penang
+      #   rapid-bus-kuantan   — Rapid Kuantan bus (Pahang)
+      categories: rapid-rail-kl,rapid-bus-kl,rapid-bus-mrtfeeder,rapid-bus-sbk,rapid-bus-penang,rapid-bus-kuantan
     data-gov-my:
       enabled: true
       base-url: https://api.data.gov.my

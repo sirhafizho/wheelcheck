@@ -106,6 +106,7 @@ class OsmOverpassAdapter(
             longitude = lng,
             address = buildAddress(tags),
             city = tags["addr:city"] ?: MalaysiaGeoUtils.city(lat, lng),
+            state = tags["addr:state"] ?: MalaysiaGeoUtils.state(lat, lng),
             category = determineCategory(tags),
             wheelchairAccess = parseWheelchairTag(tags["wheelchair"]),
             hasAccessibleToilet = tags["toilets:wheelchair"]?.let { it == "yes" }
@@ -130,6 +131,7 @@ class OsmOverpassAdapter(
 
     internal fun determineCategory(tags: Map<String, String>): Category {
         val amenity = tags["amenity"]
+        val healthcare = tags["healthcare"]
         val shop = tags["shop"]
         val tourism = tags["tourism"]
         val leisure = tags["leisure"]
@@ -137,16 +139,19 @@ class OsmOverpassAdapter(
         val railway = tags["railway"]
         val publicTransport = tags["public_transport"]
         val religion = tags["religion"]?.lowercase()
+        val nameLower = (tags["name"] ?: tags["name:ms"] ?: tags["name:en"] ?: "").lowercase()
 
         return when {
             amenity == "restaurant" -> Category.RESTAURANT
             amenity == "cafe" || amenity == "ice_cream" -> Category.CAFE
             amenity == "fast_food" || amenity == "bar" -> Category.RESTAURANT
-            amenity == "hospital" -> Category.HOSPITAL
-            amenity == "clinic" -> Category.CLINIC
-            // Use religion tag to differentiate Islamic vs other places of worship
+            amenity == "hospital" || healthcare == "hospital" -> Category.HOSPITAL
+            amenity == "clinic" || amenity == "doctors" || healthcare == "clinic" -> Category.CLINIC
+            // Use religion tag or Malaysian Islamic naming (Masjid / Surau) to differentiate mosques
             amenity == "place_of_worship" ->
-                if (religion == "muslim" || religion == "islam") Category.MOSQUE
+                if (religion == "muslim" || religion == "islam" ||
+                    nameLower.contains("masjid") || nameLower.contains("surau") || nameLower.contains("mosque")
+                ) Category.MOSQUE
                 else Category.PLACE_OF_WORSHIP
             amenity == "pharmacy" || amenity == "bank" -> Category.SHOP
             amenity == "library" || amenity == "cinema" || amenity == "theatre" -> Category.OTHER

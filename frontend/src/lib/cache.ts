@@ -14,6 +14,7 @@ interface CacheEntry<T> {
 }
 
 const memoryCache = new Map<string, CacheEntry<unknown>>();
+const inflightRequests = new Map<string, Promise<unknown>>();
 
 // TTL presets (milliseconds)
 export const CACHE_TTL = {
@@ -115,17 +116,38 @@ export async function cachedFetch<T>(
   const cached = getCached<T>(key);
 
   if (cached) {
-    if (!cached.fresh) {
-      // Stale — revalidate in background (fire-and-forget)
-      fetcher()
-        .then((data) => setCache(key, data, ttl))
-        .catch(() => {}); // keep stale data on error
+    if (!cached.fresh && !inflightRequests.has(key)) {
+      // Stale — revalidate in background (fire-and-forget, deduplicated)
+      const revalidation = fetcher()
+        .then((data) => {
+          setCache(key, data, ttl);
+          return data;
+        })
+        .catch(() => {}) // keep stale data on error
+        .finally(() => {
+          inflightRequests.delete(key);
+        });
+      inflightRequests.set(key, revalidation);
     }
     return cached.data;
   }
 
+  // Deduplicate concurrent identical requests
+  const existingInflight = inflightRequests.get(key) as Promise<T> | undefined;
+  if (existingInflight) {
+    return existingInflight;
+  }
+
   // No cache — fetch and cache
-  const data = await fetcher();
-  setCache(key, data, ttl);
-  return data;
+  const requestPromise = fetcher()
+    .then((data) => {
+      setCache(key, data, ttl);
+      return data;
+    })
+    .finally(() => {
+      inflightRequests.delete(key);
+    });
+
+  inflightRequests.set(key, requestPromise);
+  return requestPromise;
 }

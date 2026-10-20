@@ -25,7 +25,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 class JwtTokenProvider(
     @Value("\${app.jwt.secret}") private val jwtSecret: String,
     @Value("\${app.jwt.expiration:86400}") private val jwtExpiration: Long,
-    @Value("\${app.supabase.url:}") private val supabaseUrl: String
+    @Value("\${app.supabase.url:}") private val supabaseUrl: String = ""
 ) {
     private val logger = LoggerFactory.getLogger(JwtTokenProvider::class.java)
 

@@ -12,6 +12,7 @@ export function usePlaces(initialParams?: PlaceSearchParams) {
 
   // Stabilize initialParams to avoid infinite re-render loops
   const paramsRef = useRef(initialParams);
+  const requestIdRef = useRef(0);
   const paramsKey = JSON.stringify(initialParams);
 
   useEffect(() => {
@@ -19,18 +20,23 @@ export function usePlaces(initialParams?: PlaceSearchParams) {
   }, [paramsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchPlaces = useCallback(async (params?: PlaceSearchParams) => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
 
     try {
       const response = await api.searchPlaces(params || paramsRef.current || {});
+      if (requestId !== requestIdRef.current) return;
       setPlaces(response.data);
       setTotal(response.total);
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
       setError(err instanceof Error ? err.message : 'Failed to fetch places');
       setPlaces([]);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, []); // stable — reads from ref
 

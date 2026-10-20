@@ -109,16 +109,24 @@ class PrasaranaGtfsAdapter(
 
         if (lat < bbox.south || lat > bbox.north || lng < bbox.west || lng > bbox.east) return null
 
-        // isOKU field: "true" = wheelchair accessible, "false" = not, absent = unknown
+        // isOKU field: "true" = wheelchair accessible, "false" = not, absent = check standard GTFS wheelchair_boarding
         val isOku = row["isOKU"]
-        val wheelchairAccess = when (isOku?.lowercase()) {
-            "true", "1", "yes" -> WheelchairAccess.YES
-            "false", "0", "no" -> WheelchairAccess.NO
+        val wheelchairBoarding = row["wheelchair_boarding"]
+        val wheelchairAccess = when {
+            isOku?.lowercase() in listOf("true", "1", "yes") -> WheelchairAccess.YES
+            isOku?.lowercase() in listOf("false", "0", "no") -> WheelchairAccess.NO
+            wheelchairBoarding == "1" -> WheelchairAccess.YES
+            wheelchairBoarding == "2" -> WheelchairAccess.NO
             else -> WheelchairAccess.UNKNOWN
         }
 
         val transitCategory = row["category"] ?: categoryLabel
-        val description = buildDescription(transitCategory, isOku)
+        val effectiveOku = isOku ?: when (wheelchairBoarding) {
+            "1" -> "true"
+            "2" -> "false"
+            else -> null
+        }
+        val description = buildDescription(transitCategory, effectiveOku)
 
         return ExternalPlace(
             externalId = "prasarana:$stopId",

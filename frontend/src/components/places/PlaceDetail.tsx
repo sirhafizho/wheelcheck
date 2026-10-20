@@ -105,12 +105,18 @@ export function PlaceDetail({ place, locale, onReportClick, onShowOnMapClick, on
   const [deleteLoading, setDeleteLoading] = useState(false);
 
   useEffect(() => {
-    createClient().auth.getSession().then(({ data: { session } }) => {
-      setCurrentUserId(session?.user?.id ?? null);
-    });
+    try {
+      const supabase = createClient();
+      supabase.auth?.getSession?.().then(({ data: { session } }) => {
+        setCurrentUserId(session?.user?.id ?? null);
+      }).catch(() => {});
+    } catch {
+      // Ignore in test environments without Supabase env vars
+    }
   }, []);
 
   useEffect(() => {
+    if (typeof fetch !== 'function') return;
     let cancelled = false;
     fetch(`${API_URL}/places/${place.id}/enrichment`)
       .then(r => r.ok ? r.json() as Promise<AiEnrichmentData> : null)
@@ -260,7 +266,7 @@ export function PlaceDetail({ place, locale, onReportClick, onShowOnMapClick, on
           </p>
         </div>
         {locationLine && (
-          <p className="text-xs text-gray-500 pl-6 mb-3">
+          <p aria-label="State" className="text-xs text-gray-500 pl-6 mb-3">
             {locationLine}
           </p>
         )}

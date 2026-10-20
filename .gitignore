@@ -53,3 +53,9 @@ supabase/.temp/
 .env.supabase
 backups/
 backend/.kotlin
+
+# Local AI session notes
+_session-*.md
+_sessions-index.md
+*.nosync
+.*.nosync

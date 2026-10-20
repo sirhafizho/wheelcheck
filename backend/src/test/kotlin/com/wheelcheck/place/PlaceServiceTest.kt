@@ -121,4 +121,21 @@ class PlaceServiceTest {
         assertEquals(2, results.size)
         verify { placeRepository.findByNameContainingIgnoreCaseLimited("restaurant") }
     }
+
+    @Test
+    fun `getAvailableFilters caches results and invalidates on place creation`() {
+        every { placeRepository.findDistinctStatesWithCount() } returns listOf(mapOf("name" to "Selangor", "count" to 10))
+        every { placeRepository.findDistinctCategoriesWithCount() } returns listOf(mapOf("name" to "RESTAURANT", "count" to 5))
+        every { placeRepository.findDistinctCitiesWithCount() } returns listOf(mapOf("name" to "Petaling Jaya", "count" to 8))
+
+        val first = placeService.getAvailableFilters()
+        val second = placeService.getAvailableFilters()
+
+        assertEquals(first, second)
+        verify(exactly = 1) { placeRepository.findDistinctStatesWithCount() }
+
+        placeService.invalidateFiltersCache()
+        placeService.getAvailableFilters()
+        verify(exactly = 2) { placeRepository.findDistinctStatesWithCount() }
+    }
 }

@@ -169,6 +169,32 @@ class DataGovMyFacilitiesAdapterTest {
         assertEquals("Klinik 1Malaysia Batu Caves", place!!.name)
     }
 
+    @Test
+    fun `mapToExternalPlace differentiates hospitals and clinics from moh_facilities dataset`() {
+        val hospital = MohFacility(
+            state = "Selangor",
+            district = "Petaling",
+            type = "hospital",
+            name = "Hospital Shah Alam",
+            lat = 3.0715,
+            lon = 101.4900
+        )
+        val clinic = MohFacility(
+            state = "Selangor",
+            district = "Petaling",
+            type = "kk",
+            name = "Klinik Kesihatan Seksyen 7",
+            lat = 3.0725,
+            lon = 101.4910
+        )
+
+        val mappedHospital = adapter.mapToExternalPlace(hospital)
+        val mappedClinic = adapter.mapToExternalPlace(clinic)
+
+        assertEquals(Category.HOSPITAL, mappedHospital.category)
+        assertEquals(Category.CLINIC, mappedClinic.category)
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private fun invokeMapRecord(

@@ -80,29 +80,43 @@ object MalaysiaGeoUtils {
         bbox(4.23, 117.85, 4.33, 117.95) to GeoRegion("Tawau", "Sabah"),
         bbox(5.50, 118.07, 5.60, 118.17) to GeoRegion("Lahad Datu", "Sabah"),
         bbox(6.15, 116.44, 6.25, 116.54) to GeoRegion("Tuaran", "Sabah"),
+        bbox(5.30, 116.10, 5.40, 116.22) to GeoRegion("Keningau", "Sabah"),
+        bbox(4.42, 118.56, 4.52, 118.66) to GeoRegion("Semporna", "Sabah"),
+        bbox(5.30, 115.70, 5.40, 115.80) to GeoRegion("Beaufort", "Sabah"),
 
         // ── Sarawak ──────────────────────────────────────────────────────────
         bbox(1.53, 110.32, 1.63, 110.42) to GeoRegion("Kuching", "Sarawak"),
+        bbox(4.30, 113.90, 4.50, 114.10) to GeoRegion("Miri", "Sarawak"),
         bbox(3.21, 113.02, 3.31, 113.12) to GeoRegion("Miri", "Sarawak"),
+        bbox(3.12, 113.00, 3.20, 113.10) to GeoRegion("Bintulu", "Sarawak"),
         bbox(2.28, 111.82, 2.38, 111.92) to GeoRegion("Sibu", "Sarawak"),
         bbox(2.04, 112.89, 2.14, 112.99) to GeoRegion("Sarikei", "Sarawak"),
+        bbox(1.96, 112.90, 2.03, 112.98) to GeoRegion("Kapit", "Sarawak"),
+        bbox(1.20, 111.42, 1.28, 111.50) to GeoRegion("Sri Aman", "Sarawak"),
         bbox(1.82, 110.30, 1.92, 110.40) to GeoRegion("Samarahan", "Sarawak"),
 
         // ── State-level fallbacks (after all city boxes) ─────────────────────
-        bbox(1.38, 103.55, 2.10, 104.35) to GeoRegion("Johor", "Johor"),
-        bbox(1.90, 102.00, 2.90, 102.85) to GeoRegion("Melaka", "Melaka"),
-        bbox(2.40, 101.70, 3.50, 102.65) to GeoRegion("Negeri Sembilan", "Negeri Sembilan"),
-        bbox(2.70, 101.95, 4.70, 103.50) to GeoRegion("Pahang", "Pahang"),
+        bbox(6.25, 100.07, 6.75, 100.35) to GeoRegion("Perlis", "Perlis"),
+        bbox(5.12, 100.15, 5.60, 100.56) to GeoRegion("Pulau Pinang", "Pulau Pinang"),
+        bbox(5.05, 99.60, 6.70, 101.15) to GeoRegion("Kedah", "Kedah"),
+        bbox(3.65, 100.30, 5.95, 101.95) to GeoRegion("Perak", "Perak"),
         bbox(2.40, 101.15, 3.90, 102.10) to GeoRegion("Selangor", "Selangor"),
-        bbox(3.80, 100.65, 5.80, 102.00) to GeoRegion("Perak", "Perak"),
-        bbox(5.60, 100.02, 6.70, 100.70) to GeoRegion("Kedah", "Kedah"),
-        bbox(5.20, 100.15, 5.65, 100.70) to GeoRegion("Pulau Pinang", "Pulau Pinang"),
-        bbox(5.65, 100.07, 6.73, 100.25) to GeoRegion("Perlis", "Perlis"),
-        bbox(4.75, 101.65, 6.30, 103.20) to GeoRegion("Kelantan", "Kelantan"),
+        bbox(2.08, 101.95, 2.50, 102.60) to GeoRegion("Melaka", "Melaka"),
+        bbox(2.40, 101.70, 3.35, 102.70) to GeoRegion("Negeri Sembilan", "Negeri Sembilan"),
+        bbox(1.24, 102.45, 2.85, 104.40) to GeoRegion("Johor", "Johor"),
+        bbox(2.70, 101.95, 4.70, 103.50) to GeoRegion("Pahang", "Pahang"),
         bbox(4.57, 102.55, 5.90, 103.60) to GeoRegion("Terengganu", "Terengganu"),
-        bbox(4.78, 115.76, 7.40, 117.88) to GeoRegion("Sabah", "Sabah"),
+        bbox(4.75, 101.65, 6.30, 103.20) to GeoRegion("Kelantan", "Kelantan"),
+        bbox(4.10, 115.10, 7.45, 119.35) to GeoRegion("Sabah", "Sabah"),
         bbox(0.85, 109.55, 5.05, 115.65) to GeoRegion("Sarawak", "Sarawak"),
     )
+
+    fun isWithinMalaysia(lat: Double, lng: Double): Boolean {
+        if (lat !in 0.85..7.50 || lng !in 99.55..119.35) return false
+        // Exclude Singapore island (south of the Johor Strait)
+        if (lat < 1.43 && lng in 103.60..104.05) return false
+        return true
+    }
 
     fun lookup(lat: Double, lng: Double): GeoRegion {
         for ((box, region) in REGIONS) {

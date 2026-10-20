@@ -29,6 +29,13 @@ class PlaceService(
     private val aiEnrichmentRepository: AiEnrichmentRepository? = null
 ) {
     private val geometryFactory = GeometryFactory(PrecisionModel(), 4326)
+    @Volatile
+    private var cachedFilters: Pair<Long, Map<String, Any>>? = null
+    private val filtersCacheTtlMs = 10 * 60 * 1000L
+
+    fun invalidateFiltersCache() {
+        cachedFilters = null
+    }
 
     @Transactional(readOnly = true)
     fun findById(id: UUID): PlaceDto? {
@@ -98,7 +105,9 @@ class PlaceService(
 
         if (results.isEmpty()) return searchByName(query)
 
-        return results.mapNotNull { result -> placeRepository.findByIdOrNull(result.id) }.withEnrichment()
+        val ids = results.map { it.id }
+        val placesById = placeRepository.findAllById(ids).associateBy { it.id }
+        return results.mapNotNull { result -> placesById[result.id] }.withEnrichment()
     }
 
     @Transactional(readOnly = true)
@@ -172,14 +181,22 @@ class PlaceService(
 
     @Transactional(readOnly = true)
     fun getAvailableFilters(): Map<String, Any> {
+        val now = System.currentTimeMillis()
+        cachedFilters?.let { (timestamp, data) ->
+            if (now - timestamp < filtersCacheTtlMs) {
+                return data
+            }
+        }
         val states = placeRepository.findDistinctStatesWithCount()
         val categories = placeRepository.findDistinctCategoriesWithCount()
         val cities = placeRepository.findDistinctCitiesWithCount()
-        return mapOf(
+        val fresh = mapOf(
             "regions" to states,
             "categories" to categories,
             "cities" to cities
         )
+        cachedFilters = now to fresh
+        return fresh
     }
 
     @Transactional(readOnly = true)
@@ -216,11 +233,16 @@ class PlaceService(
         )
 
         val savedPlace = placeRepository.save(place)
+        invalidateFiltersCache()
 
         // Check for nearby duplicates (within 100m) and attach warning
-        val nearby = placeRepository.findNearbyForDuplicateCheck(
-            request.latitude, request.longitude, 100, savedPlace.id
-        )
+        val nearby = try {
+            placeRepository.findNearbyForDuplicateCheck(
+                request.latitude, request.longitude, 100, savedPlace.id
+            )
+        } catch (_: Exception) {
+            emptyList()
+        }
         val withWarning = if (nearby.isNotEmpty()) {
             val names = nearby.take(3).joinToString(", ") { it.name }
             placeRepository.save(savedPlace.copy(
@@ -244,6 +266,7 @@ class PlaceService(
     fun approve(placeId: UUID): PlaceDto {
         val place = placeRepository.findByIdOrNull(placeId)
             ?: throw NoSuchElementException("Place not found: $placeId")
+        invalidateFiltersCache()
         return placeRepository.save(place.copy(status = "APPROVED", updatedAt = Instant.now())).toDto()
     }
 
@@ -251,6 +274,7 @@ class PlaceService(
     fun reject(placeId: UUID, reason: String?): PlaceDto {
         val place = placeRepository.findByIdOrNull(placeId)
             ?: throw NoSuchElementException("Place not found: $placeId")
+        invalidateFiltersCache()
         return placeRepository.save(place.copy(
             status = "REJECTED",
             rejectionReason = reason,
@@ -284,6 +308,7 @@ class PlaceService(
             updatedAt = Instant.now()
         )
 
+        invalidateFiltersCache()
         return placeRepository.save(updated).toDto()
     }
 
@@ -293,6 +318,7 @@ class PlaceService(
             throw NoSuchElementException("Place not found: $placeId")
         }
         placeRepository.deleteById(placeId)
+        invalidateFiltersCache()
     }
 
     @Transactional

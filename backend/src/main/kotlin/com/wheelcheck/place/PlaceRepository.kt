@@ -82,6 +82,9 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
     fun findByNameContainingIgnoreCaseLimited(@Param("name") name: String): List<Place>
     
     fun findByOsmId(osmId: String): Place?
+
+    @Query("SELECT p.osmId FROM Place p WHERE p.osmId IN :osmIds")
+    fun findExistingOsmIds(@Param("osmIds") osmIds: Collection<String>): List<String>
     
     fun existsByOsmId(osmId: String): Boolean
     

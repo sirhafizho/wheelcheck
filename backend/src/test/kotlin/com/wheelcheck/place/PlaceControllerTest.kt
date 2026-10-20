@@ -144,4 +144,36 @@ class PlaceControllerTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$[0].name").value("Nearby Place"))
     }
+
+    @Test
+    fun `GET nearby places returns matching places with Cache-Control header`() {
+        val places = listOf(
+            PlaceDto(
+                id = UUID.randomUUID(),
+                name = "Cached Nearby Place",
+                nameMs = null,
+                latitude = 3.15,
+                longitude = 101.70,
+                address = "Nearby Address",
+                city = "Kuala Lumpur",
+                category = Category.PARK,
+                accessibilityLevel = com.wheelcheck.common.AccessLevel.FULL,
+                reviewCount = 4,
+                createdAt = Instant.now(),
+                distance = 90.0
+            )
+        )
+
+        every { placeService.findNearby(any()) } returns places
+
+        mockMvc.perform(
+            get("/api/places/nearby")
+                .param("lat", "3.15")
+                .param("lng", "101.70")
+                .param("radius", "5000")
+        )
+            .andExpect(status().isOk)
+            .andExpect(header().exists("Cache-Control"))
+            .andExpect(jsonPath("$[0].name").value("Cached Nearby Place"))
+    }
 }

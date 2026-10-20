@@ -139,14 +139,15 @@ class GeoapifyAdapterTest {
     }
 
     @Test
-    fun `determineCategory maps healthcare to HOSPITAL`() {
+    fun `determineCategory maps healthcare to HOSPITAL and CLINIC`() {
         assertEquals(Category.HOSPITAL, invokeDetermineCategory(listOf("healthcare.hospital")))
-        assertEquals(Category.HOSPITAL, invokeDetermineCategory(listOf("healthcare.clinic")))
+        assertEquals(Category.CLINIC, invokeDetermineCategory(listOf("healthcare.clinic")))
     }
 
     @Test
-    fun `determineCategory maps religion to MOSQUE`() {
-        assertEquals(Category.MOSQUE, invokeDetermineCategory(listOf("religion.place_of_worship")))
+    fun `determineCategory maps religion to PLACE_OF_WORSHIP and mosque to MOSQUE`() {
+        assertEquals(Category.PLACE_OF_WORSHIP, invokeDetermineCategory(listOf("religion.place_of_worship")))
+        assertEquals(Category.MOSQUE, invokeDetermineCategory(listOf("religion.place_of_worship.mosque")))
     }
 
     @Test

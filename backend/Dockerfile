@@ -24,5 +24,8 @@ ENV SERVER_PORT=7860
 ENTRYPOINT ["java", \
   "-Xmx400m", \
   "-Xss512k", \
+  "-XX:+UseSerialGC", \
+  "-XX:TieredStopAtLevel=1", \
+  "-Xshare:auto", \
   "-Djava.security.egd=file:/dev/./urandom", \
   "-jar", "app.jar"]

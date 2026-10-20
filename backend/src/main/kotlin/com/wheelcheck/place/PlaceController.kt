@@ -1,5 +1,6 @@
 package com.wheelcheck.place
 
+import com.wheelcheck.common.Category
 import com.wheelcheck.review.ReviewDto
 import com.wheelcheck.review.ReviewService
 import com.wheelcheck.enrichment.AiEnrichmentDto
@@ -9,11 +10,13 @@ import jakarta.validation.Valid
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.http.CacheControl
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.*
 import java.util.*
+import java.util.concurrent.TimeUnit
 
 @RestController
 @RequestMapping("/api/places")
@@ -45,7 +48,9 @@ class PlaceController(
     @GetMapping("/filters")
     fun getAvailableFilters(): ResponseEntity<Map<String, Any>> {
         val filters = placeService.getAvailableFilters()
-        return ResponseEntity.ok(filters)
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.maxAge(5, TimeUnit.MINUTES).cachePublic().staleWhileRevalidate(10, TimeUnit.MINUTES))
+            .body(filters)
     }
     
     @GetMapping("/{id}")
@@ -68,6 +73,27 @@ class PlaceController(
         return ResponseEntity.ok(enrichment)
     }
     
+    @GetMapping("/nearby")
+    fun getNearbyPlaces(
+        @RequestParam lat: Double,
+        @RequestParam lng: Double,
+        @RequestParam(defaultValue = "5000") radius: Int,
+        @RequestParam(required = false) category: Category?,
+        @RequestParam(defaultValue = "200") limit: Int
+    ): ResponseEntity<List<PlaceDto>> {
+        val request = NearbyPlacesRequest(
+            latitude = lat.coerceIn(-90.0, 90.0),
+            longitude = lng.coerceIn(-180.0, 180.0),
+            radius = radius.coerceIn(100, 50000),
+            category = category,
+            limit = limit.coerceIn(1, 500)
+        )
+        val places = placeService.findNearby(request)
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.maxAge(60, TimeUnit.SECONDS).cachePublic().staleWhileRevalidate(5, TimeUnit.MINUTES))
+            .body(places)
+    }
+
     @PostMapping("/nearby")
     fun findNearbyPlaces(
         @Valid @RequestBody request: NearbyPlacesRequest

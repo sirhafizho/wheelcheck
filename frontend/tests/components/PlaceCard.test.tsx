@@ -5,7 +5,8 @@ import type { Place } from '@/lib/types';
 
 // Mock next-intl
 jest.mock('next-intl', () => ({
-  useTranslations: () => (key: string) => key,
+  useTranslations: () => (key: string, params?: Record<string, unknown>) =>
+    params?.count !== undefined ? `${params.count} ${key}` : key,
 }));
 
 // Mock next/link

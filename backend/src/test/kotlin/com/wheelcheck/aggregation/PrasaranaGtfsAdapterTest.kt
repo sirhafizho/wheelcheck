@@ -78,6 +78,20 @@ MR1,MONORAIL STOP,3.145000,101.710000,MR"""
     }
 
     @Test
+    fun `parses standard GTFS wheelchair_boarding column when isOKU is absent`() {
+        val zipBytes = buildGtfsZip(
+            """stop_id,stop_name,stop_lat,stop_lon,wheelchair_boarding
+S1,ACCESSIBLE STATION,3.145000,101.710000,1
+S2,INACCESSIBLE STATION,3.146000,101.711000,2"""
+        )
+        val places = invokeParseStopsFromZip(zipBytes, klBbox, "rapid-rail-kl")
+
+        assertEquals(2, places.size)
+        assertEquals(WheelchairAccess.YES, places[0].wheelchairAccess)
+        assertEquals(WheelchairAccess.NO, places[1].wheelchairAccess)
+    }
+
+    @Test
     fun `filters out stops outside bounding box`() {
         val zipBytes = buildGtfsZip(
             """stop_id,stop_name,stop_lat,stop_lon,category,isOKU

@@ -97,6 +97,21 @@ class MalaysiaGeoUtilsTest {
         val geo = MalaysiaGeoUtils.lookup(3.25, 113.07)
         assertEquals("Miri", geo.city)
         assertEquals("Sarawak", geo.state)
+
+        // Real Miri city coordinates (4.3995, 113.9914)
+        val realMiri = MalaysiaGeoUtils.lookup(4.40, 113.99)
+        assertEquals("Miri", realMiri.city)
+        assertEquals("Sarawak", realMiri.state)
+    }
+
+    @Test
+    fun `East Malaysia secondary cities resolve to their cities and states`() {
+        assertEquals(MalaysiaGeoUtils.GeoRegion("Bintulu", "Sarawak"), MalaysiaGeoUtils.lookup(3.17, 113.04))
+        assertEquals(MalaysiaGeoUtils.GeoRegion("Kapit", "Sarawak"), MalaysiaGeoUtils.lookup(2.01, 112.94))
+        assertEquals(MalaysiaGeoUtils.GeoRegion("Sri Aman", "Sarawak"), MalaysiaGeoUtils.lookup(1.24, 111.46))
+        assertEquals(MalaysiaGeoUtils.GeoRegion("Keningau", "Sabah"), MalaysiaGeoUtils.lookup(5.34, 116.16))
+        assertEquals(MalaysiaGeoUtils.GeoRegion("Semporna", "Sabah"), MalaysiaGeoUtils.lookup(4.48, 118.61))
+        assertEquals(MalaysiaGeoUtils.GeoRegion("Beaufort", "Sabah"), MalaysiaGeoUtils.lookup(5.35, 115.75))
     }
 
     @Test

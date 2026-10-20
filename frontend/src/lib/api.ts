@@ -83,21 +83,101 @@ class ApiClient {
     }
   }
 
-  async searchPlaces(params: PlaceSearchParams): Promise<PaginatedResponse<Place>> {
-    if (params.lat !== undefined && params.lng !== undefined) {
-      const places = await this.fetch<Place[]>('/places/nearby', {
+  private async fetchNearbyFromSupabaseFallback(
+    lat: number,
+    lng: number,
+    radius: number
+  ): Promise<Place[] | null> {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !supabaseAnonKey) return null;
+
+    try {
+      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/nearby_places_fallback`, {
         method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+        },
         body: JSON.stringify({
-          latitude: params.lat,
-          longitude: params.lng,
-          radius: params.radius || 5000,
+          p_lat: lat,
+          p_lng: lng,
+          p_radius: radius,
+          p_limit: 200,
         }),
       });
+      if (!response.ok) return null;
+      const rows = (await response.json()) as Array<Record<string, unknown>>;
+      if (!Array.isArray(rows) || rows.length === 0) return null;
+
+      return rows.map((row) => ({
+        id: String(row.id),
+        name: String(row.name ?? ''),
+        nameMs: (row.name_ms as string | undefined) ?? undefined,
+        latitude: Number(row.latitude),
+        longitude: Number(row.longitude),
+        address: (row.address as string | null) ?? null,
+        city: (row.city as string | undefined) ?? undefined,
+        state: (row.state as string | undefined) ?? undefined,
+        category: (row.category as string | undefined) ?? undefined,
+        accessibilityLevel: (row.accessibility_level as Place['accessibilityLevel']) ?? 'UNKNOWN',
+        reviewCount: Number(row.review_count ?? 0),
+        createdAt: String(row.created_at ?? new Date().toISOString()),
+        dataSource: (row.data_source as string | undefined) ?? undefined,
+        description: (row.osm_description as string | undefined) ?? undefined,
+        osmWheelchairTag: (row.osm_wheelchair_tag as string | null) ?? null,
+        osmToiletAccessible: (row.osm_toilet_accessible as boolean | null) ?? null,
+        osmTactilePaving: (row.osm_tactile_paving as boolean | null) ?? null,
+        osmSurface: (row.osm_surface as string | null) ?? null,
+        osmIncline: (row.osm_incline as string | null) ?? null,
+        osmEntranceWheelchair: (row.osm_entrance_wheelchair as string | null) ?? null,
+        osmKerbTactile: (row.osm_kerb_tactile as boolean | null) ?? null,
+        distance: row.distance != null ? Number(row.distance) : null,
+      }));
+    } catch {
+      return null;
+    }
+  }
+
+  async searchPlaces(params: PlaceSearchParams): Promise<PaginatedResponse<Place>> {
+    if (params.lat !== undefined && params.lng !== undefined) {
+      const radius = params.radius || 5000;
+      const cacheKey = `nearby:${params.lat.toFixed(3)}:${params.lng.toFixed(3)}:${radius}`;
+      const places = await cachedFetch(
+        cacheKey,
+        async () => {
+          try {
+            return await this.fetch<Place[]>('/places/nearby', {
+              method: 'POST',
+              body: JSON.stringify({
+                latitude: params.lat,
+                longitude: params.lng,
+                radius,
+              }),
+            });
+          } catch (error) {
+            const fallback = await this.fetchNearbyFromSupabaseFallback(
+              params.lat!,
+              params.lng!,
+              radius
+            );
+            if (fallback) return fallback;
+            throw error;
+          }
+        },
+        CACHE_TTL.PLACE_LIST
+      );
       return { data: places, total: places.length };
     }
 
     if (params.query) {
-      const places = await this.fetch<Place[]>(`/places/search?name=${encodeURIComponent(params.query)}`);
+      const normalizedQuery = params.query.trim().toLowerCase();
+      const places = await cachedFetch(
+        `search:${normalizedQuery}`,
+        () => this.fetch<Place[]>(`/places/search?name=${encodeURIComponent(params.query!)}`),
+        CACHE_TTL.PLACE_LIST
+      );
       return { data: places, total: places.length };
     }
 
@@ -108,7 +188,12 @@ class ApiClient {
     if (params.city) urlParams.set('city', params.city);
     if (params.accessLevel) urlParams.set('accessLevel', params.accessLevel);
     if (params.query) urlParams.set('q', params.query);
-    const response = await this.fetch<{ content: Place[]; totalElements: number }>(`/places?${urlParams}`);
+    const queryString = urlParams.toString();
+    const response = await cachedFetch(
+      `places:${queryString}`,
+      () => this.fetch<{ content: Place[]; totalElements: number }>(`/places?${queryString}`),
+      CACHE_TTL.PLACE_LIST
+    );
     return { data: response.content, total: response.totalElements };
   }
 
@@ -157,6 +242,9 @@ class ApiClient {
     // Invalidate related caches
     invalidateCache(`reports:${report.placeId}`);
     invalidateCache(`place:${report.placeId}`);
+    invalidateCache('nearby:');
+    invalidateCache('places:');
+    invalidateCache('search:');
     return result;
   }
 

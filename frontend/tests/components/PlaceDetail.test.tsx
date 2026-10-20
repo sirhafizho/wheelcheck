@@ -2,8 +2,19 @@ import { render, screen } from '@testing-library/react';
 import { PlaceDetail } from '@/components/places/PlaceDetail';
 import type { Place } from '@/lib/types';
 
+const mockTranslations: Record<string, string> = {
+  'dataSources.OSM': 'OpenStreetMap',
+  'dataSources.PRASARANA_GTFS': 'Prasarana GTFS (data.gov.my)',
+  'dataSources.DATA_GOV_MY': 'data.gov.my',
+  'dataSources.COMMUNITY': 'Community report',
+};
+
 jest.mock('next-intl', () => ({
-  useTranslations: () => (key: string) => key,
+  useTranslations: () => (key: string) => mockTranslations[key] ?? key,
+}));
+
+jest.mock('@/hooks/useFavorite', () => ({
+  useFavorite: () => ({ favorited: false, toggle: jest.fn(), loading: false }),
 }));
 
 const basePlace: Place = {

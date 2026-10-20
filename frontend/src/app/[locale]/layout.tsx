@@ -27,10 +27,10 @@ export default async function LocaleLayout({
   return (
     <html lang={locale} className="h-full overflow-hidden">
       <head>
-        {/* Anti-FOUC: apply dark/contrast/large-text before first paint */}
+        {/* Anti-FOUC: apply dark/contrast/large-text before first paint + register PWA service worker */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var d=document.documentElement;var dm=localStorage.getItem('wheelcheck_dark_mode');var hc=localStorage.getItem('wheelcheck_high_contrast');var lt=localStorage.getItem('wheelcheck_large_text');if(dm==='true')d.classList.add('dark');if(hc==='true')d.classList.add('high-contrast');if(lt==='true')d.classList.add('large-text');}catch(e){}})();`,
+            __html: `(function(){try{var d=document.documentElement;var dm=localStorage.getItem('wheelcheck_dark_mode');var hc=localStorage.getItem('wheelcheck_high_contrast');var lt=localStorage.getItem('wheelcheck_large_text');if(dm==='true')d.classList.add('dark');if(hc==='true')d.classList.add('high-contrast');if(lt==='true')d.classList.add('large-text');if('serviceWorker' in navigator&&location.hostname!=='localhost'){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}}catch(e){}})();`,
           }}
         />
         <link rel="manifest" href="/manifest.json" />

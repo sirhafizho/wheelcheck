@@ -49,10 +49,17 @@ function resolveMarkerColor(place: Place): string {
   return MARKER_COLORS.UNKNOWN;
 }
 
+const accessibilityIconCache = new Map<string, L.DivIcon>();
+const selectedIconCache = new Map<string, L.DivIcon>();
+
 function createAccessibilityIcon(place: Place, highlighted = false): L.DivIcon {
   const color = resolveMarkerColor(place);
+  const cacheKey = `${color}:${highlighted ? '1' : '0'}`;
+  const cached = accessibilityIconCache.get(cacheKey);
+  if (cached) return cached;
+
   const glow = highlighted ? `; filter: drop-shadow(0 0 6px ${color}) drop-shadow(0 0 12px ${color})` : '';
-  return L.divIcon({
+  const icon = L.divIcon({
     className: '',
     html: `<div data-testid="map-marker" style="
       width:24px;height:24px;
@@ -67,11 +74,16 @@ function createAccessibilityIcon(place: Place, highlighted = false): L.DivIcon {
     popupAnchor: [0, -26],
     tooltipAnchor: [0, -26],
   });
+  accessibilityIconCache.set(cacheKey, icon);
+  return icon;
 }
 
 function createSelectedIcon(place: Place): L.DivIcon {
   const color = resolveMarkerColor(place);
-  return L.divIcon({
+  const cached = selectedIconCache.get(color);
+  if (cached) return cached;
+
+  const icon = L.divIcon({
     className: '',
     html: `
       <div style="position:relative;width:36px;height:36px;">
@@ -97,12 +109,20 @@ function createSelectedIcon(place: Place): L.DivIcon {
     popupAnchor: [0, -36],
     tooltipAnchor: [0, -36],
   });
+  selectedIconCache.set(color, icon);
+  return icon;
 }
+
+const clusterIconCache = new Map<number, L.DivIcon>();
 
 /** Custom cluster icon colored by count size */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function createClusterIcon(cluster: any): L.DivIcon {
   const total: number = cluster.getChildCount();
+  const cached = clusterIconCache.get(total);
+  if (cached) {
+    return cached;
+  }
 
   // Color based on cluster size
   let bgColor: string;
@@ -115,8 +135,8 @@ function createClusterIcon(cluster: any): L.DivIcon {
   }
 
   const size = total < 10 ? 36 : total < 100 ? 42 : 48;
-  return L.divIcon({
-    html: `<div style="
+  const icon = L.divIcon({
+    html: `<div class="marker-cluster" style="
       width:${size}px;height:${size}px;
       background:${bgColor};
       color:white;
@@ -129,6 +149,8 @@ function createClusterIcon(cluster: any): L.DivIcon {
     className: '',
     iconSize: [size, size],
   });
+  clusterIconCache.set(total, icon);
+  return icon;
 }
 
 interface FlyToCoordinates {

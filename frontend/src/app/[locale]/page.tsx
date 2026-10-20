@@ -18,7 +18,7 @@ import { useRecentPlaces } from '@/hooks/useRecentPlaces';
 import { usePlaces } from '@/hooks/usePlaces';
 import { MAP_CONFIG } from '@/lib/constants';
 import type { AccessibilityFeature, Place, AccessLevel } from '@/lib/types';
-import { formatDistance, formatWheelchairDistance } from '@/lib/utils';
+import { formatDistance, formatWheelchairDistance, matchesAccessibilityFilters } from '@/lib/utils';
 
 const MAX_SUGGESTIONS = 8;
 const SEARCH_FLY_TO_ZOOM = 18;
@@ -122,22 +122,6 @@ function formatDataSourceShort(source?: string | null) {
   }
 
   return DATA_SOURCE_SHORT_LABELS[source] ?? source;
-}
-
-function matchesAccessibilityFilters(place: Place, activeFilters: AccessibilityFeature[]) {
-  if (activeFilters.length === 0) {
-    return true;
-  }
-
-  if (place.accessibilityLevel === 'FULL') {
-    return true;
-  }
-
-  if (place.accessibilityLevel === 'PARTIAL') {
-    return activeFilters.length === 1;
-  }
-
-  return false;
 }
 
 function getDistanceSummary(distance?: number | null) {

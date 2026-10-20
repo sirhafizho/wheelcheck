@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Toast } from '@/components/ui/Toast';
 import { API_URL } from '@/lib/constants';
+import { invalidateCache } from '@/lib/cache';
 import type { AccessLevel, Place } from '@/lib/types';
 import { createClient } from '@/lib/supabase/client';
 
@@ -215,6 +216,11 @@ export default function EditPlacePage({ params }: { params: Params }) {
       if (!response.ok) {
         throw new Error('Failed to save place');
       }
+
+      invalidateCache(`place:${id}`);
+      invalidateCache('nearby:');
+      invalidateCache('places:');
+      invalidateCache('search:');
 
       setToast({ message: t('savedSuccess'), type: 'success' });
       setTimeout(() => router.push(`/${locale}/places/${id}`), 1200);

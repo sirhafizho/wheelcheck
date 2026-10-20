@@ -37,9 +37,9 @@ class OsmImportServiceTest {
     }
 
     @Test
-    fun `determineCategory maps clinic to HOSPITAL`() {
+    fun `determineCategory maps clinic to CLINIC`() {
         val tags = mapOf("amenity" to "clinic")
-        assertEquals(Category.HOSPITAL, osmImportService.determineCategory(tags))
+        assertEquals(Category.CLINIC, osmImportService.determineCategory(tags))
     }
 
     @Test
@@ -61,9 +61,12 @@ class OsmImportServiceTest {
     }
 
     @Test
-    fun `determineCategory maps place_of_worship to MOSQUE`() {
-        val tags = mapOf("amenity" to "place_of_worship")
-        assertEquals(Category.MOSQUE, osmImportService.determineCategory(tags))
+    fun `determineCategory maps place_of_worship to PLACE_OF_WORSHIP by default and MOSQUE for islam`() {
+        val genericTags = mapOf("amenity" to "place_of_worship")
+        assertEquals(Category.PLACE_OF_WORSHIP, osmImportService.determineCategory(genericTags))
+
+        val mosqueTags = mapOf("amenity" to "place_of_worship", "religion" to "muslim")
+        assertEquals(Category.MOSQUE, osmImportService.determineCategory(mosqueTags))
     }
 
     @Test

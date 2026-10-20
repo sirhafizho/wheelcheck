@@ -83,7 +83,10 @@ tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
             .filter { it.isNotBlank() && !it.startsWith("#") && it.contains("=") }
             .forEach { line ->
                 val (key, value) = line.split("=", limit = 2)
-                environment(key.trim(), value.trim())
+                val trimmedKey = key.trim()
+                if (System.getenv(trimmedKey).isNullOrBlank()) {
+                    environment(trimmedKey, value.trim())
+                }
             }
     }
 }

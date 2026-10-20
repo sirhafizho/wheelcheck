@@ -220,6 +220,7 @@ class AdminControllerTest {
     @WithMockUser(roles = ["ADMIN"])
     fun `GET admin stats returns dashboard data`() {
         every { placeService.count() } returns 12L
+        every { placeService.countPending() } returns 2L
         every { reviewRepository.count() } returns 34L
         every { userRepository.count() } returns 5L
         every { reviewRepository.findAll(any<Pageable>()) } returns PageImpl(listOf(sampleReview()), PageRequest.of(0, 5), 1L)

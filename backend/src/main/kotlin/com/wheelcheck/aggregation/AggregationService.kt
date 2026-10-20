@@ -39,11 +39,6 @@ class AggregationService(
         FULL_MALAYSIA(BoundingBox(south = 0.85, west = 99.60, north = 7.40, east = 119.30));
     }
 
-    companion object {
-        val KL_BBOX = MalaysiaRegion.KL.bbox
-        val SELANGOR_BBOX = MalaysiaRegion.SELANGOR.bbox
-    }
-
     fun importFromRegion(region: MalaysiaRegion): List<ImportStats> =
         importFromAllSources(region.bbox)
 
@@ -144,6 +139,10 @@ class AggregationService(
             osmToiletAccessible = ep.hasAccessibleToilet,
             osmTactilePaving = ep.hasTactilePaving,
             osmDescription = ep.description,
+            osmSurface = ep.osmSurface,
+            osmIncline = ep.osmIncline,
+            osmEntranceWheelchair = ep.osmEntranceWheelchair,
+            osmKerbTactile = ep.osmKerbTactile,
             createdAt = Instant.now(),
             updatedAt = Instant.now()
         )
@@ -174,6 +173,10 @@ class AggregationService(
             osmToiletAccessible = ep.hasAccessibleToilet ?: existing.osmToiletAccessible,
             osmTactilePaving = ep.hasTactilePaving ?: existing.osmTactilePaving,
             osmDescription = ep.description ?: existing.osmDescription,
+            osmSurface = ep.osmSurface ?: existing.osmSurface,
+            osmIncline = ep.osmIncline ?: existing.osmIncline,
+            osmEntranceWheelchair = ep.osmEntranceWheelchair ?: existing.osmEntranceWheelchair,
+            osmKerbTactile = ep.osmKerbTactile ?: existing.osmKerbTactile,
             state = existing.state ?: ep.state ?: geo.state,
             accessibilityLevel = if (existing.reviewCount == 0) updatedLevel else existing.accessibilityLevel,
             updatedAt = Instant.now()

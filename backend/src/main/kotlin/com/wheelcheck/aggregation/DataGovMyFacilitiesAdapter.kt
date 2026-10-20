@@ -71,7 +71,11 @@ class DataGovMyFacilitiesAdapter(
 
     internal fun mapToExternalPlace(facility: MohFacility): ExternalPlace {
         val geo = MalaysiaGeoUtils.lookup(facility.lat, facility.lon)
-        val category = if (facility.type == "hospital") Category.HOSPITAL else Category.HOSPITAL
+        val category = if (facility.type.equals("hospital", ignoreCase = true)) {
+            Category.HOSPITAL
+        } else {
+            Category.CLINIC
+        }
 
         return ExternalPlace(
             externalId = "datagov:${facility.type}:${facility.lat},${facility.lon}",

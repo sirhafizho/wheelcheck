@@ -49,6 +49,9 @@ class LiveEnrichmentService(
      */
     @Async
     fun triggerShadowEnrichAsync(lat: Double, lng: Double, radiusMeters: Int) {
+        if (!MalaysiaGeoUtils.isWithinMalaysia(lat, lng)) {
+            return
+        }
         val bbox = radiusToBbox(lat, lng, radiusMeters)
         val cacheKey = bboxToGridKey(bbox)
 
@@ -106,13 +109,36 @@ class LiveEnrichmentService(
      */
     @Async
     fun shadowSaveAsync(externalPlaces: List<ExternalPlace>) {
+        if (externalPlaces.isEmpty()) return
         var saved = 0
         var skipped = 0
 
+        val existingOsmIds: Set<String>? = try {
+            externalPlaces
+                .map { it.externalId }
+                .chunked(500)
+                .flatMap { chunk -> placeRepository.findExistingOsmIds(chunk) }
+                .toHashSet()
+        } catch (_: Exception) {
+            null
+        }
+
         for (ep in externalPlaces) {
             try {
-                // Check if already in DB by externalId
-                if (placeRepository.findByOsmId(ep.externalId) != null) {
+                if (!MalaysiaGeoUtils.isWithinMalaysia(ep.latitude, ep.longitude) ||
+                    ep.city.equals("Singapore", ignoreCase = true) ||
+                    ep.rawTags["addr:country"]?.uppercase() in setOf("SG", "ID", "TH", "BN")
+                ) {
+                    skipped++
+                    continue
+                }
+                // Check if already in DB by batch-fetched externalIds
+                val alreadyExists = if (existingOsmIds != null) {
+                    ep.externalId in existingOsmIds
+                } else {
+                    placeRepository.findByOsmId(ep.externalId) != null
+                }
+                if (alreadyExists) {
                     skipped++
                     continue
                 }

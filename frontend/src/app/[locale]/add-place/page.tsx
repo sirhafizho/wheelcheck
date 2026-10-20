@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { PhotoUpload } from '@/components/report/PhotoUpload';
 import { createClient } from '@/lib/supabase/client';
+import { invalidateCache } from '@/lib/cache';
 import { API_URL } from '@/lib/constants';
 
 type Params = Promise<{ locale: string }>;
@@ -189,6 +190,10 @@ export default function AddPlacePage({ params }: { params: Params }) {
       }
 
       const place = await response.json();
+      invalidateCache('nearby:');
+      invalidateCache('places:');
+      invalidateCache('search:');
+      invalidateCache('filters');
 
       // Upload photos if any (non-blocking)
       for (const photo of photos) {
