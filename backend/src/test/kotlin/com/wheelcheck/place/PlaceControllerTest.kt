@@ -64,11 +64,35 @@ class PlaceControllerTest {
         )
         val page = org.springframework.data.domain.PageImpl(places)
         
-        every { placeService.findAll(any()) } returns page
+        every { placeService.findApproved(any()) } returns page
         
         mockMvc.perform(get("/api/places"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.content[0].name").value("Test Place 1"))
+    }
+
+    @Test
+    fun `GET unapproved place by id returns 404 to anonymous caller`() {
+        val placeId = UUID.randomUUID()
+        val pendingPlace = PlaceDto(
+            id = placeId,
+            name = "Pending Secret Place",
+            nameMs = null,
+            latitude = 3.15,
+            longitude = 101.70,
+            address = "Test Address",
+            city = "Kuala Lumpur",
+            category = Category.MALL,
+            accessibilityLevel = com.wheelcheck.common.AccessLevel.UNKNOWN,
+            reviewCount = 0,
+            status = "PENDING",
+            createdAt = Instant.now()
+        )
+
+        every { placeService.findById(placeId) } returns pendingPlace
+
+        mockMvc.perform(get("/api/places/$placeId"))
+            .andExpect(status().isNotFound)
     }
     
     @Test

@@ -128,7 +128,7 @@ export default function PlaceDetailPage({ params }: PlaceDetailPageProps) {
 
   return (
     <div className="h-full overflow-y-auto pb-16" data-scroll-container>
-    <div className="max-w-6xl mx-auto px-4 py-6">
+    <div className="max-w-4xl mx-auto px-4 py-6">
       {/* Top bar: back + share */}
       <div className="flex items-center justify-between mb-5">
         <Button 

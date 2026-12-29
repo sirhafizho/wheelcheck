@@ -4,10 +4,11 @@ const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
 const USER_AGENT = 'WheelCheck/1.0 (location picker)';
 
 export async function GET(request: NextRequest) {
-  const query = request.nextUrl.searchParams.get('q')?.trim();
-  const locale = request.nextUrl.searchParams.get('locale')?.trim() || 'en';
+  const query = request.nextUrl.searchParams.get('q')?.trim().slice(0, 120);
+  const rawLocale = request.nextUrl.searchParams.get('locale')?.trim();
+  const locale = rawLocale === 'ms' ? 'ms' : 'en';
 
-  if (!query) {
+  if (!query || query.length < 2) {
     return NextResponse.json([]);
   }
 

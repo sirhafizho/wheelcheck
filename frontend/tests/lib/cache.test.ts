@@ -2,7 +2,7 @@ import { cachedFetch, invalidateCache } from '@/lib/cache';
 
 describe('cachedFetch', () => {
   beforeEach(() => {
-    invalidateCache();
+    invalidateCache('');
   });
 
   it('deduplicates concurrent in-flight requests for the same key', async () => {

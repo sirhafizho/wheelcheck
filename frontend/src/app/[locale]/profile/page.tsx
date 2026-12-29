@@ -254,7 +254,7 @@ export default function ProfilePage({ params }: { params: Params }) {
   if (authLoading) {
     return (
       <div className="h-full overflow-y-auto pb-16">
-        <div className="max-w-6xl mx-auto px-4 py-6">
+        <div className="max-w-4xl mx-auto px-4 py-6">
           <div className="bg-white rounded-2xl shadow-lg p-6 mb-6">
             <div className="flex items-center gap-4 mb-4">
               <div className="w-16 h-16 rounded-full bg-gray-200 animate-pulse shrink-0" />
@@ -277,7 +277,7 @@ export default function ProfilePage({ params }: { params: Params }) {
   if (!isLoggedIn) {
     return (
       <div className="h-full overflow-y-auto pb-16">
-        <div className="max-w-6xl mx-auto px-4 py-8">
+        <div className="max-w-4xl mx-auto px-4 py-8">
           <div className="text-center mb-8">
             <div className="text-6xl mb-4">{'\uD83D\uDC64'}</div>
             <h1 className="text-2xl font-bold text-gray-900 mb-2">{t('title')}</h1>
@@ -528,7 +528,7 @@ export default function ProfilePage({ params }: { params: Params }) {
 
   return (
     <div className="h-full overflow-y-auto pb-16">
-    <div className="max-w-6xl mx-auto px-4 py-6">
+    <div className="max-w-4xl mx-auto px-4 py-6">
       <div className="lg:grid lg:grid-cols-[380px_1fr] lg:gap-8">
         {/* Left column — sticky on desktop */}
         <div className="lg:sticky lg:top-6 lg:self-start space-y-6 mb-6 lg:mb-0">

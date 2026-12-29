@@ -4,8 +4,10 @@ import com.wheelcheck.common.AccessLevel
 import com.wheelcheck.place.PlaceRepository
 import com.wheelcheck.user.UserRepository
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.server.ResponseStatusException
 import java.util.*
 
 @Service
@@ -55,12 +57,21 @@ class ReviewService(
         return saved.toDto()
     }
 
+    @Transactional(readOnly = true)
+    fun assertReviewOwner(reviewId: UUID, userId: UUID?) {
+        val review = reviewRepository.findByIdOrNull(reviewId)
+            ?: throw NoSuchElementException("Review not found: $reviewId")
+        if (userId == null || review.userId != userId) {
+            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to modify this review")
+        }
+    }
+
     @Transactional
     fun update(reviewId: UUID, request: UpdateReviewRequest, userId: UUID?): ReviewDto {
         val review = reviewRepository.findByIdOrNull(reviewId)
             ?: throw NoSuchElementException("Review not found: $reviewId")
         if (userId == null || review.userId != userId) {
-            throw IllegalArgumentException("Not authorized to modify this review")
+            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to modify this review")
         }
         val updated = review.copy(
             entrance = request.entrance,
@@ -79,7 +90,7 @@ class ReviewService(
         val review = reviewRepository.findByIdOrNull(reviewId)
             ?: throw NoSuchElementException("Review not found: $reviewId")
         if (userId == null || review.userId != userId) {
-            throw IllegalArgumentException("Not authorized to modify this review")
+            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to modify this review")
         }
         val updated = review.copy(photoUrls = review.photoUrls + photoUrls)
         return reviewRepository.save(updated).toDto()

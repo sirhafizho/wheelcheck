@@ -56,6 +56,11 @@ class PlaceService(
     }
 
     @Transactional(readOnly = true)
+    fun findApproved(pageable: Pageable): Page<PlaceDto> {
+        return placeRepository.findApproved(pageable).withEnrichment()
+    }
+
+    @Transactional(readOnly = true)
     fun count(): Long {
         return placeRepository.count()
     }
@@ -130,6 +135,36 @@ class PlaceService(
         val unsorted = PageRequest.of(pageable.pageNumber, pageable.pageSize)
 
         val result: Page<Place> = placeRepository.searchWithAllFilters(
+            search = q,
+            category = cat?.name,
+            city = c,
+            accessLevel = access?.name,
+            pageable = unsorted
+        )
+
+        return result.withEnrichment()
+    }
+
+    @Transactional(readOnly = true)
+    fun searchApprovedWithFilters(
+        query: String?,
+        category: String?,
+        city: String?,
+        accessLevel: String?,
+        pageable: Pageable
+    ): Page<PlaceDto> {
+        val q = query?.takeIf { it.isNotBlank() }?.let { expandAbbreviations(it) }
+        val cat = category?.takeIf { it.isNotBlank() }?.let {
+            try { Category.valueOf(it.uppercase()) } catch (_: Exception) { null }
+        }
+        val access = accessLevel?.takeIf { it.isNotBlank() }?.let {
+            try { AccessLevel.valueOf(it.uppercase()) } catch (_: Exception) { null }
+        }
+        val c = city?.takeIf { it.isNotBlank() }
+
+        val unsorted = PageRequest.of(pageable.pageNumber, pageable.pageSize)
+
+        val result: Page<Place> = placeRepository.searchApprovedWithAllFilters(
             search = q,
             category = cat?.name,
             city = c,

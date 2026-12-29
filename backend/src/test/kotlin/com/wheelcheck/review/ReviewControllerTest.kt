@@ -11,7 +11,9 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.http.MediaType
-import org.springframework.security.test.context.support.WithMockUser
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
+import org.springframework.security.core.authority.SimpleGrantedAuthority
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*
@@ -67,9 +69,10 @@ class ReviewControllerTest {
     }
     
     @Test
-    @WithMockUser
-    fun `POST create review succeeds`() {
+    fun `POST create review succeeds for authenticated UUID user`() {
         val placeId = UUID.randomUUID()
+        val userId = UUID.randomUUID()
+        val auth = UsernamePasswordAuthenticationToken(userId, null, listOf(SimpleGrantedAuthority("ROLE_USER")))
         val request = CreateReviewRequest(
             placeId = placeId,
             entrance = AccessLevel.FULL,
@@ -82,7 +85,7 @@ class ReviewControllerTest {
         val reviewDto = ReviewDto(
             id = UUID.randomUUID(),
             placeId = placeId,
-            userId = null,
+            userId = userId,
             entrance = AccessLevel.FULL,
             toilet = AccessLevel.FULL,
             parking = AccessLevel.PARTIAL,
@@ -94,15 +97,37 @@ class ReviewControllerTest {
             photoUrls = emptyList()
         )
         
-        every { reviewService.create(any(), any()) } returns reviewDto
+        every { reviewService.create(any(), userId) } returns reviewDto
         
+        mockMvc.perform(
+            post("/api/reviews")
+                .with(csrf())
+                .with(authentication(auth))
+                .principal(auth)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request))
+        )
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.notes").value("Test review"))
+    }
+
+    @Test
+    fun `POST create review returns 401 when unauthenticated`() {
+        val request = CreateReviewRequest(
+            placeId = UUID.randomUUID(),
+            entrance = AccessLevel.FULL,
+            toilet = AccessLevel.FULL,
+            parking = AccessLevel.PARTIAL,
+            internalNav = AccessLevel.FULL,
+            notes = "Unauth review"
+        )
+
         mockMvc.perform(
             post("/api/reviews")
                 .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request))
         )
-            .andExpect(status().isCreated)
-            .andExpect(jsonPath("$.notes").value("Test review"))
+            .andExpect(status().isUnauthorized)
     }
 }

@@ -31,6 +31,7 @@ class PhotoController(
         authentication: Authentication?
     ): ResponseEntity<Photo> {
         val userId = authentication?.principal as? UUID
+            ?: return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
         
         val photo = photoService.uploadPhoto(placeId, file, userId, description)
         return ResponseEntity.status(HttpStatus.CREATED).body(photo)

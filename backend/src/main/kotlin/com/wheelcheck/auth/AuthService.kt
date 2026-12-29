@@ -17,6 +17,7 @@ class AuthService(
     companion object {
         private const val MAX_FAILED_ATTEMPTS = 10
         private const val LOCKOUT_DURATION_MS = 900_000L // 15 minutes
+        private const val MAX_TRACKED_EMAILS = 10_000
     }
 
     // Track failed login attempts per email: email -> list of failure timestamps
@@ -38,7 +39,7 @@ class AuthService(
             return null
         }
 
-        val user = userService.findByEmail(email)
+        val user = userService.findByEmail(normalizedEmail)
 
         // Constant-time comparison: always run BCrypt even if user doesn't exist
         // to prevent timing-based account enumeration
@@ -68,12 +69,28 @@ class AuthService(
         val cutoff = now - LOCKOUT_DURATION_MS
         synchronized(attempts) {
             attempts.removeAll { it < cutoff }
+            if (attempts.isEmpty()) {
+                failedAttempts.remove(email)
+                return false
+            }
             return attempts.size >= MAX_FAILED_ATTEMPTS
         }
     }
 
     private fun recordFailedAttempt(email: String) {
         val now = System.currentTimeMillis()
+        if (failedAttempts.size >= MAX_TRACKED_EMAILS) {
+            val cutoff = now - LOCKOUT_DURATION_MS
+            failedAttempts.entries.removeIf { (_, list) ->
+                synchronized(list) {
+                    list.removeAll { it < cutoff }
+                    list.isEmpty()
+                }
+            }
+            if (failedAttempts.size >= MAX_TRACKED_EMAILS) {
+                failedAttempts.clear()
+            }
+        }
         val attempts = failedAttempts.getOrPut(email) { mutableListOf() }
         synchronized(attempts) {
             attempts.add(now)

@@ -29,24 +29,30 @@ class JwtAuthFilter(
 
                 if (userId != null) {
                     val user = if (jwtTokenProvider.isSupabaseToken(token)) {
-                        // Supabase token: auto-create user if needed
-                        val email = jwtTokenProvider.getEmailFromToken(token) ?: ""
-                        val metadata = jwtTokenProvider.getUserMetadata(token)
-                        val name = (metadata?.get("full_name") as? String)
-                            ?: (metadata?.get("name") as? String)
-                            ?: email.substringBefore("@")
-                        if (email.isNotBlank()) {
-                            userService.findOrCreateFromSupabase(userId, email, name)
+                        val supabaseRole = jwtTokenProvider.extractRole(token)?.lowercase()
+                        if (supabaseRole in setOf("anon", "service_role") || jwtTokenProvider.isSupabaseAnonymous(token)) {
+                            null
                         } else {
-                            userService.findById(userId)
+                            val email = jwtTokenProvider.getEmailFromToken(token) ?: ""
+                            val metadata = jwtTokenProvider.getUserMetadata(token)
+                            val name = (metadata?.get("full_name") as? String)
+                                ?: (metadata?.get("name") as? String)
+                                ?: email.substringBefore("@")
+                            val emailVerified = jwtTokenProvider.isSupabaseEmailVerified(token)
+                            if (email.isNotBlank()) {
+                                userService.findOrCreateFromSupabase(userId, email, name, emailVerified)
+                            } else {
+                                userService.findById(userId)
+                            }
                         }
                     } else {
                         userService.findById(userId)
                     }
 
                     if (user != null) {
-                        val role = (jwtTokenProvider.extractRole(token) ?: user.role).uppercase()
-                        val normalizedRole = if (role == "AUTHENTICATED") "USER" else role
+                        val normalizedRole = user.role.trim().uppercase().let {
+                            if (it == "ADMIN") "ADMIN" else "USER"
+                        }
                         val authentication = UsernamePasswordAuthenticationToken(
                             user.id,
                             null,

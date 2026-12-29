@@ -100,18 +100,30 @@ class DemoGuardFilter(
                     denyWithReason(response, "Demo accounts cannot trigger AI enrichment")
                     return
                 }
+                // Block: approving or rejecting real user place submissions
+                path.matches(Regex("/api/admin/places/[^/]+/(approve|reject)")) && method == "POST" -> {
+                    denyWithReason(response, "Demo accounts cannot approve or reject pending places")
+                    return
+                }
                 // Admin reads are fine
             }
         }
 
-        // Rate-limit place/comment creation for demo accounts
+        // Rate-limit content creation / modification / voting for demo accounts
         // Exclude /api/places/nearby (a read operation that uses POST)
-        if (method == "POST") {
-            val isPlaceCreate = path == "/api/places"
-            val isCommentCreate = path == "/api/comments"
-            if (isPlaceCreate || isCommentCreate) {
+        if (method == "POST" || method == "PUT") {
+            val isGuardedWrite =
+                path == "/api/places" ||
+                path.matches(Regex("/api/places/[^/]+")) ||
+                path == "/api/reviews" ||
+                path.matches(Regex("/api/reviews/[^/]+")) ||
+                path.matches(Regex("/api/reviews/[^/]+/photos")) ||
+                path == "/api/photos/upload" ||
+                path == "/api/comments" ||
+                path.matches(Regex("/api/comments/[^/]+/vote"))
+            if (isGuardedWrite) {
                 if (!checkAndTrack(createTracker, email, MAX_DEMO_CREATES_PER_HOUR)) {
-                    denyWithReason(response, "Demo account creation limit reached ($MAX_DEMO_CREATES_PER_HOUR/hour)")
+                    denyWithReason(response, "Demo account write limit reached ($MAX_DEMO_CREATES_PER_HOUR/hour)")
                     return
                 }
             }
@@ -142,6 +154,7 @@ class DemoGuardFilter(
         if (!header.startsWith("Bearer ")) return null
         return try {
             val token = header.substring(7)
+            if (!jwtTokenProvider.validateToken(token)) return null
             jwtTokenProvider.getEmailFromToken(token)
         } catch (e: Exception) {
             null

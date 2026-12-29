@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 /**
  * Dark mode E2E tests
@@ -137,7 +137,7 @@ test.describe('Dark Mode', () => {
 
   // ── Visual checks per page ───────────────────────────────────────────────
 
-  async function enableDarkMode(page: Parameters<Parameters<typeof test>[1]>[0]) {
+  async function enableDarkMode(page: Page) {
     await page.addInitScript(() => {
       localStorage.setItem('wheelcheck_dark_mode', 'true');
     });

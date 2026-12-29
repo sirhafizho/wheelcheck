@@ -7,14 +7,17 @@ export async function GET(request: NextRequest) {
   const lat = request.nextUrl.searchParams.get('lat');
   const lng = request.nextUrl.searchParams.get('lng');
 
-  if (!lat || !lng) {
-    return NextResponse.json({ error: 'lat and lng required' }, { status: 400 });
+  const latNum = lat ? Number(lat) : NaN;
+  const lngNum = lng ? Number(lng) : NaN;
+
+  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum) || latNum < -90 || latNum > 90 || lngNum < -180 || lngNum > 180) {
+    return NextResponse.json({ error: 'Valid lat and lng required' }, { status: 400 });
   }
 
   const url = new URL(NOMINATIM_URL);
   url.searchParams.set('format', 'jsonv2');
-  url.searchParams.set('lat', lat);
-  url.searchParams.set('lon', lng);
+  url.searchParams.set('lat', String(latNum));
+  url.searchParams.set('lon', String(lngNum));
   url.searchParams.set('zoom', '18');
   url.searchParams.set('addressdetails', '1');
 

@@ -17,7 +17,7 @@ const LOCATIONS = {
 
 async function mockGeolocation(context: BrowserContext, location: typeof LOCATIONS.klSentral) {
   // Use CDP to override geolocation at browser level
-  const cdpSession = await context.newCDPSession(await context.pages().then(p => p[0]) || await context.newPage());
+  const cdpSession = await context.newCDPSession(context.pages()[0] || await context.newPage());
   await cdpSession.send('Emulation.setGeolocationOverride', {
     latitude: location.latitude,
     longitude: location.longitude,
@@ -118,8 +118,6 @@ test.describe('Geolocation-based map tests (CDP)', () => {
       expect(lat).toBeCloseTo(LOCATIONS.midValley.latitude, 1);
       expect(lng).toBeCloseTo(LOCATIONS.midValley.longitude, 1);
     }
-
-    await cdp.detach();
   });
 
   test('simulates moving from Bangsar to Petaling Jaya (location change)', async ({ page }) => {

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.multipart.MultipartFile
 import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Paths
@@ -56,12 +57,16 @@ class PhotoService(
         if (!isValidImageContent(bytes)) {
             throw IllegalArgumentException("File content does not match a valid image format.")
         }
+
+        // Guard against image decompression bombs before decoding full bitmap in -Xmx400m JVM
+        assertSafeImageDimensions(bytes)
         
         val filename = "${UUID.randomUUID()}.jpg"
         val filePath = Paths.get(uploadDirectory, filename)
         
         // Read image, strip EXIF, resize
-        val image = ImageIO.read(file.inputStream)
+        val image = ImageIO.read(ByteArrayInputStream(bytes))
+            ?: throw IllegalArgumentException("Unable to read image file.")
         val processedImage = processImage(image)
         
         // Save processed image
@@ -108,6 +113,29 @@ class PhotoService(
         // PNG: 89 50 4E 47
         if (bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()) return true
         return false
+    }
+
+    private fun assertSafeImageDimensions(bytes: ByteArray) {
+        ImageIO.createImageInputStream(ByteArrayInputStream(bytes)).use { stream ->
+            val readers = ImageIO.getImageReaders(stream)
+            if (!readers.hasNext()) {
+                throw IllegalArgumentException("Unable to read image format.")
+            }
+            val reader = readers.next()
+            try {
+                reader.input = stream
+                val width = reader.getWidth(0)
+                val height = reader.getHeight(0)
+                if (width <= 0 || height <= 0 ||
+                    width > 6000 || height > 6000 ||
+                    width.toLong() * height.toLong() > 25_000_000L
+                ) {
+                    throw IllegalArgumentException("Image dimensions exceed safe limits (max 6000px).")
+                }
+            } finally {
+                reader.dispose()
+            }
+        }
     }
     
     fun getPhotoFile(photoId: UUID): File? {

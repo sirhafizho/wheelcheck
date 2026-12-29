@@ -25,7 +25,13 @@ export function useAuth() {
   useEffect(() => {
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+        invalidateCache('favorites');
+        invalidateCache('favstatus:');
+        invalidateCache('comments:');
+        invalidateCache('reports:');
+      }
       setState({
         user: session?.user ?? null,
         session,

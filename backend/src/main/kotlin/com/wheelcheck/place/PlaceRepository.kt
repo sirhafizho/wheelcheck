@@ -63,6 +63,10 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
     @Query("SELECT p FROM Place p WHERE p.status = 'PENDING' ORDER BY p.createdAt DESC")
     fun findPending(pageable: Pageable): Page<Place>
 
+    /** All APPROVED places for public catalog */
+    @Query("SELECT p FROM Place p WHERE p.status = 'APPROVED'")
+    fun findApproved(pageable: Pageable): Page<Place>
+
     @Query("SELECT COUNT(p) FROM Place p WHERE p.status = 'PENDING'")
     fun countPending(): Long
     
@@ -148,7 +152,7 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
     @Query(value = """
         SELECT city as name, COUNT(*) as count
         FROM places
-        WHERE city IS NOT NULL AND city != ''
+        WHERE status = 'APPROVED' AND city IS NOT NULL AND city != ''
         GROUP BY city
         ORDER BY count DESC
         LIMIT 50
@@ -158,6 +162,7 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
     @Query(value = """
         SELECT category as name, COUNT(*) as count
         FROM places
+        WHERE status = 'APPROVED'
         GROUP BY category
         ORDER BY count DESC
     """, nativeQuery = true)
@@ -166,7 +171,7 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
     @Query(value = """
         SELECT state as name, COUNT(*) as count
         FROM places
-        WHERE state IS NOT NULL AND state != ''
+        WHERE status = 'APPROVED' AND state IS NOT NULL AND state != ''
         GROUP BY state
         ORDER BY count DESC
     """, nativeQuery = true)
@@ -197,6 +202,40 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
     """,
     nativeQuery = true)
     fun searchWithAllFilters(
+        @Param("search") search: String?,
+        @Param("category") category: String?,
+        @Param("city") city: String?,
+        @Param("accessLevel") accessLevel: String?,
+        pageable: Pageable
+    ): Page<Place>
+
+    @Query(value = """
+        SELECT * FROM places p
+        WHERE p.status = 'APPROVED'
+        AND (:search IS NULL OR (
+            LOWER(REPLACE(p.name, ' ', '')) LIKE LOWER(CONCAT('%%', REPLACE(:search, ' ', ''), '%%'))
+            OR p.name ILIKE CONCAT('%%', :search, '%%')
+            OR p.address ILIKE CONCAT('%%', :search, '%%')
+        ))
+        AND (:category IS NULL OR p.category = :category)
+        AND (:city IS NULL OR p.city = :city OR p.state = :city)
+        AND (:accessLevel IS NULL OR p.accessibility_level = :accessLevel)
+        ORDER BY p.created_at DESC
+    """,
+    countQuery = """
+        SELECT COUNT(*) FROM places p
+        WHERE p.status = 'APPROVED'
+        AND (:search IS NULL OR (
+            LOWER(REPLACE(p.name, ' ', '')) LIKE LOWER(CONCAT('%%', REPLACE(:search, ' ', ''), '%%'))
+            OR p.name ILIKE CONCAT('%%', :search, '%%')
+            OR p.address ILIKE CONCAT('%%', :search, '%%')
+        ))
+        AND (:category IS NULL OR p.category = :category)
+        AND (:city IS NULL OR p.city = :city OR p.state = :city)
+        AND (:accessLevel IS NULL OR p.accessibility_level = :accessLevel)
+    """,
+    nativeQuery = true)
+    fun searchApprovedWithAllFilters(
         @Param("search") search: String?,
         @Param("category") category: String?,
         @Param("city") city: String?,

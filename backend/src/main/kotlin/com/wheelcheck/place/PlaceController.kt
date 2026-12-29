@@ -36,12 +36,12 @@ class PlaceController(
         @RequestParam(required = false) city: String?,
         @RequestParam(required = false) accessLevel: String?
     ): ResponseEntity<Page<PlaceDto>> {
-        val pageable = PageRequest.of(page, size.coerceAtMost(100))
+        val pageable = PageRequest.of(page.coerceAtLeast(0), size.coerceIn(1, 100))
         val hasFilters = listOf(q, category, city, accessLevel).any { !it.isNullOrBlank() }
         return if (hasFilters) {
-            ResponseEntity.ok(placeService.searchWithFilters(q, category, city, accessLevel, pageable))
+            ResponseEntity.ok(placeService.searchApprovedWithFilters(q, category, city, accessLevel, pageable))
         } else {
-            ResponseEntity.ok(placeService.findAll(pageable))
+            ResponseEntity.ok(placeService.findApproved(pageable))
         }
     }
 
@@ -54,9 +54,18 @@ class PlaceController(
     }
     
     @GetMapping("/{id}")
-    fun getPlaceById(@PathVariable id: UUID): ResponseEntity<PlaceDto> {
+    fun getPlaceById(
+        @PathVariable id: UUID,
+        authentication: Authentication?
+    ): ResponseEntity<PlaceDto> {
         val place = placeService.findById(id)
             ?: return ResponseEntity.notFound().build()
+        if (place.status != "APPROVED") {
+            val userId = authentication?.principal as? UUID
+            if (userId == null || !isOwnerOrAdmin(place, userId)) {
+                return ResponseEntity.notFound().build()
+            }
+        }
         return ResponseEntity.ok(place)
     }
 
@@ -98,7 +107,13 @@ class PlaceController(
     fun findNearbyPlaces(
         @Valid @RequestBody request: NearbyPlacesRequest
     ): ResponseEntity<List<PlaceDto>> {
-        val places = placeService.findNearby(request)
+        val bounded = request.copy(
+            latitude = request.latitude.coerceIn(-90.0, 90.0),
+            longitude = request.longitude.coerceIn(-180.0, 180.0),
+            radius = request.radius.coerceIn(100, 50000),
+            limit = request.limit.coerceIn(1, 500)
+        )
+        val places = placeService.findNearby(bounded)
         return ResponseEntity.ok(places)
     }
     
@@ -116,7 +131,13 @@ class PlaceController(
         @RequestParam(defaultValue = "5000") radius: Int,
         @RequestParam(defaultValue = "20") limit: Int
     ): ResponseEntity<List<PlaceDto>> {
-        val places = placeService.semanticSearch(q, lat, lng, radius, limit)
+        val places = placeService.semanticSearch(
+            q,
+            lat?.coerceIn(-90.0, 90.0),
+            lng?.coerceIn(-180.0, 180.0),
+            radius.coerceIn(100, 50000),
+            limit.coerceIn(1, 50)
+        )
         return ResponseEntity.ok(places)
     }
     
@@ -126,6 +147,7 @@ class PlaceController(
         authentication: Authentication?
     ): ResponseEntity<PlaceDto> {
         val userId = authentication?.principal as? UUID
+            ?: return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
         val place = placeService.create(request, userId)
         return ResponseEntity.status(HttpStatus.CREATED).body(place)
     }

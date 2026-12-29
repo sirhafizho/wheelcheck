@@ -2,13 +2,13 @@ package com.wheelcheck.config
 
 import io.github.bucket4j.Bandwidth
 import io.github.bucket4j.Bucket
-import io.github.bucket4j.Refill
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
+import java.net.InetAddress
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedDeque
@@ -17,15 +17,17 @@ import java.util.concurrent.ConcurrentLinkedDeque
  * Per-IP rate limiting for the public demo deployment.
  *
  * Tiers:
- *  - Heavy endpoints (nearby search, search): 30 req/min per IP
+ *  - Heavy endpoints (nearby search, search, semantic-search): 30 req/min per IP
  *  - Write endpoints (reviews, reports, comments): 20 req/min per IP
  *  - Auth endpoints (login, register): 5 req/min per IP
  *  - Admin endpoints: 10 req/min per IP
  *  - General read (GET): 120 req/min per IP
  *
  * Security:
- *  - X-Forwarded-For is NOT trusted from clients; only remoteAddr is used
- *    (HF Spaces / Vercel proxy sets remoteAddr to the real client IP)
+ *  - Only trusts forwarded headers when remoteAddr is a private/loopback proxy
+ *    (such as HF Spaces' internal reverse proxy 10.112.x.x), taking the
+ *    rightmost non-proxy IP from X-Forwarded-For so clients cannot spoof IPs
+ *    and users behind HF Spaces don't share one global rate-limit bucket.
  *  - Bounded cache with TTL eviction prevents memory exhaustion
  */
 @Component
@@ -64,7 +66,9 @@ class RateLimitConfig : OncePerRequestFilter() {
                 adminBuckets.getOrCreate(ip) { newBucket(10, Duration.ofMinutes(1)) } to "admin"
 
             // Heavy read endpoints — 30 per minute
-            path == "/api/places/nearby" || path.startsWith("/api/places/search") ->
+            path == "/api/places/nearby" ||
+            path.startsWith("/api/places/search") ||
+            path.startsWith("/api/places/semantic-search") ->
                 heavyBuckets.getOrCreate(ip) { newBucket(30, Duration.ofMinutes(1)) } to "heavy"
 
             // Write endpoints — 20 per minute
@@ -96,17 +100,58 @@ class RateLimitConfig : OncePerRequestFilter() {
     }
 
     /**
-     * Use remoteAddr only — do NOT trust X-Forwarded-For from clients.
-     * Behind HF Spaces / Vercel reverse proxy, remoteAddr is set to the real
-     * client IP by the proxy infrastructure itself.
+     * Resolve client IP safely behind HF Spaces / reverse proxy:
+     * Only unwrap X-Forwarded-For / X-Real-IP when the TCP peer (remoteAddr)
+     * is a trusted internal proxy (loopback or RFC1918/link-local address),
+     * picking the rightmost non-proxy hop so left-side client headers cannot spoof it.
      */
-    private fun getClientIp(request: HttpServletRequest): String {
-        return request.remoteAddr
+    internal fun getClientIp(request: HttpServletRequest): String {
+        val remote = request.remoteAddr ?: "unknown"
+        if (!isInternalProxy(remote)) {
+            return remote
+        }
+
+        val xff = request.getHeader("X-Forwarded-For")
+        if (!xff.isNullOrBlank()) {
+            val candidates = xff.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            val rightmostPublic = candidates.lastOrNull { isValidIpLiteral(it) && !isInternalProxy(it) }
+            if (rightmostPublic != null) return rightmostPublic
+            val rightmostValid = candidates.lastOrNull { isValidIpLiteral(it) }
+            if (rightmostValid != null) return rightmostValid
+        }
+
+        val realIp = request.getHeader("X-Real-IP")?.trim()
+        if (!realIp.isNullOrBlank() && isValidIpLiteral(realIp)) {
+            return realIp
+        }
+
+        return remote
+    }
+
+    private fun isValidIpLiteral(ip: String): Boolean {
+        if (ip.length > 45 || ip.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' && it != '.' && it != ':' }) {
+            return false
+        }
+        return try {
+            InetAddress.getByName(ip)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isInternalProxy(ip: String): Boolean {
+        return try {
+            val addr = InetAddress.getByName(ip)
+            addr.isLoopbackAddress || addr.isSiteLocalAddress || addr.isLinkLocalAddress
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun newBucket(tokens: Long, period: Duration): Bucket =
         Bucket.builder()
-            .addLimit(Bandwidth.classic(tokens, Refill.intervally(tokens, period)))
+            .addLimit(Bandwidth.builder().capacity(tokens).refillIntervally(tokens, period).build())
             .build()
 
     /**

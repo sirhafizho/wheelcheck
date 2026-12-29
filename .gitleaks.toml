@@ -1,0 +1,10 @@
+title = "WheelCheck gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Ignore dummy JWT placeholder string in NestJS testing skill documentation"
+paths = [
+  '''^\.agents/skills/typescript-unit-testing/references/nestjs/guards\.md$'''
+]
