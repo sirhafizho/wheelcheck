@@ -409,6 +409,7 @@ export default function HomePage() {
     setActivePlaceId(null);
     setGeoSuggestions([]);
     closeSuggestions();
+    searchInputRef.current?.blur();
     setFlyToCoords({ lat: city.lat, lng: city.lng, zoom: city.zoom });
   };
 
@@ -528,6 +529,7 @@ export default function HomePage() {
     const nextQuery = event.target.value;
 
     setSearchQuery(nextQuery);
+    setSearchFocused(true);
     setActivePlaceId(null);
 
     if (selectedPlace && nextQuery.trim() !== selectedPlace.name) {
@@ -619,6 +621,7 @@ export default function HomePage() {
               }
               value={searchQuery}
               onChange={handleSearchChange}
+              onClick={handleSearchFocus}
               onFocus={handleSearchFocus}
               onBlur={handleSearchBlur}
               onKeyDown={handleSearchKeyDown}
