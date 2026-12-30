@@ -12,7 +12,9 @@ import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Service
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 
@@ -20,8 +22,8 @@ import kotlin.math.cos
  * Live enrichment service that queries external data sources (Overpass) in parallel
  * or on-demand for unseeded regions (e.g. Germany / global).
  *
- * Uses a 10-minute grid cache and selective persistence outside Malaysia so
- * free-tier database storage stays lean while global panning shows real places immediately.
+ * Uses a 10-minute grid cache and selective persistence outside Malaysia on a dedicated
+ * background executor so HTTP responses stay fast and never hold DB transactions open.
  */
 @Service
 class LiveEnrichmentService(
@@ -30,6 +32,9 @@ class LiveEnrichmentService(
 ) {
     private val logger = LoggerFactory.getLogger(LiveEnrichmentService::class.java)
     private val geometryFactory = GeometryFactory(PrecisionModel(), 4326)
+    private val bgExecutor = Executors.newFixedThreadPool(2) { r ->
+        Thread(r, "wheelcheck-shadow-enrich").apply { isDaemon = true }
+    }
 
     private val cache = ConcurrentHashMap<String, CachedResult>()
     private val cacheTtlMs = TimeUnit.MINUTES.toMillis(10)
@@ -45,13 +50,13 @@ class LiveEnrichmentService(
 
     /**
      * Fetch live places from the grid cache or fast Overpass query (for unseeded areas),
-     * and schedule selective persistence in the background.
+     * and schedule selective persistence asynchronously off the request thread.
      */
     fun fetchLiveCandidates(lat: Double, lng: Double, radiusMeters: Int): List<PlaceDto> {
         if (!GeoRegionResolver.isSaneCoordinate(lat, lng)) {
             return emptyList()
         }
-        val cappedRadius = radiusMeters.coerceIn(200, 3000)
+        val cappedRadius = radiusMeters.coerceIn(200, 2000)
         val bbox = radiusToBbox(lat, lng, cappedRadius)
         val cacheKey = bboxToGridKey(bbox)
 
@@ -71,7 +76,7 @@ class LiveEnrichmentService(
                 val lastEnriched = enrichedRecently[cacheKey]
                 if (lastEnriched == null || (now - lastEnriched) >= enrichCooldownMs) {
                     enrichedRecently[cacheKey] = now
-                    shadowSaveAsync(fetched)
+                    CompletableFuture.runAsync({ shadowSaveInternal(fetched) }, bgExecutor)
                 }
             }
             fetched
@@ -112,7 +117,7 @@ class LiveEnrichmentService(
                 cache[cacheKey] = CachedResult(now, fetched)
                 fetched
             }
-            shadowSaveAsync(externalPlaces)
+            shadowSaveInternal(externalPlaces)
         } catch (e: Exception) {
             logger.debug("Background enrichment skipped for $cacheKey: ${e.message}")
         }
@@ -154,16 +159,16 @@ class LiveEnrichmentService(
             !ep.rawTags["ramp:wheelchair"].isNullOrBlank()
     }
 
-    /**
-     * Asynchronously save new discoveries to DB.
-     * Outside Malaysia, selectively persists only venues with explicit accessibility tags
-     * to keep free-tier Postgres storage focused on high-signal records.
-     */
     @Async
     fun shadowSaveAsync(externalPlaces: List<ExternalPlace>) {
+        shadowSaveInternal(externalPlaces)
+    }
+
+    private fun shadowSaveInternal(externalPlaces: List<ExternalPlace>) {
         if (externalPlaces.isEmpty()) return
         var saved = 0
         var skipped = 0
+        val maxSavePerBatch = 100
 
         val existingOsmIds: Set<String>? = try {
             externalPlaces
@@ -176,6 +181,7 @@ class LiveEnrichmentService(
         }
 
         for (ep in externalPlaces) {
+            if (saved >= maxSavePerBatch) break
             try {
                 if (!GeoRegionResolver.isSaneCoordinate(ep.latitude, ep.longitude)) {
                     skipped++

@@ -64,8 +64,29 @@ class PlaceService(
         return placeRepository.count()
     }
 
-    @Transactional(readOnly = true)
     fun findNearby(request: NearbyPlacesRequest): List<PlaceDto> {
+        val dbDtos = findNearbyFromDb(request)
+
+        // For sparse/unseeded areas (e.g. Germany or new cities), query live Overpass on-demand
+        // outside any DB transaction so Hikari connections are never held during external HTTP calls.
+        if (dbDtos.size < 10 && liveEnrichmentService != null) {
+            val liveDtos = liveEnrichmentService.fetchLiveCandidates(
+                request.latitude,
+                request.longitude,
+                request.radius
+            )
+            if (liveDtos.isNotEmpty()) {
+                return liveEnrichmentService.mergeAndDedupe(dbDtos, liveDtos)
+            }
+        } else {
+            liveEnrichmentService?.triggerShadowEnrichAsync(request.latitude, request.longitude, request.radius)
+        }
+
+        return dbDtos
+    }
+
+    @Transactional(readOnly = true)
+    fun findNearbyFromDb(request: NearbyPlacesRequest): List<PlaceDto> {
         val dbPlaces = if (request.category != null) {
             placeRepository.findNearbyByCategory(
                 request.latitude,
@@ -82,24 +103,7 @@ class PlaceService(
                 request.limit
             )
         }
-        val dbDtos = dbPlaces.withEnrichment()
-
-        // For sparse/unseeded areas (e.g. Germany or new cities), query live Overpass on-demand
-        // and merge immediately; otherwise keep background shadow enrichment non-blocking.
-        if (dbDtos.size < 10 && liveEnrichmentService != null) {
-            val liveDtos = liveEnrichmentService.fetchLiveCandidates(
-                request.latitude,
-                request.longitude,
-                request.radius
-            )
-            if (liveDtos.isNotEmpty()) {
-                return liveEnrichmentService.mergeAndDedupe(dbDtos, liveDtos)
-            }
-        } else {
-            liveEnrichmentService?.triggerShadowEnrichAsync(request.latitude, request.longitude, request.radius)
-        }
-
-        return dbDtos
+        return dbPlaces.withEnrichment()
     }
 
     @Transactional(readOnly = true)
