@@ -9,14 +9,14 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
+import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.stereotype.Component
 import org.springframework.util.LinkedMultiValueMap
 import org.springframework.web.client.RestTemplate
 
 /**
  * Adapter for OpenStreetMap Overpass API.
- * Primary free source — ~16,876 wheelchair-tagged objects in Malaysia.
- * Queries both wheelchair-tagged and untagged amenities for discovery.
+ * Primary free global source for wheelchair-tagged objects and key amenities.
  */
 @Component
 class OsmOverpassAdapter(
@@ -28,7 +28,18 @@ class OsmOverpassAdapter(
 ) : AccessibilityDataAdapter {
 
     private val logger = LoggerFactory.getLogger(OsmOverpassAdapter::class.java)
-    private val restTemplate = RestTemplate()
+    private val restTemplate = RestTemplate(
+        SimpleClientHttpRequestFactory().apply {
+            setConnectTimeout(5_000)
+            setReadTimeout(25_000)
+        }
+    )
+    private val liveRestTemplate = RestTemplate(
+        SimpleClientHttpRequestFactory().apply {
+            setConnectTimeout(4_000)
+            setReadTimeout(8_000)
+        }
+    )
 
     override val sourceType = DataSourceType.OSM
     override val isEnabled get() = enabled
@@ -37,10 +48,33 @@ class OsmOverpassAdapter(
         val query = buildQuery(bbox)
         logger.info("OSM Overpass: fetching places for bbox ${bbox.toOverpassString()}")
 
-        val response = executeQuery(query) ?: return emptyList()
+        val response = executeQuery(query, restTemplate) ?: return emptyList()
         val places = response.elements.mapNotNull { mapToExternalPlace(it) }
         logger.info("OSM Overpass: fetched ${response.elements.size} elements, mapped ${places.size} places")
         return places
+    }
+
+    /**
+     * Fast live-pan query for unseeded regions (e.g. Germany / global).
+     * Focuses on wheelchair/accessibility-tagged objects and major named amenities with a short timeout.
+     */
+    fun fetchLivePlaces(bbox: BoundingBox): List<ExternalPlace> {
+        val b = bbox.toOverpassString()
+        val query = """
+            [out:json][timeout:10];
+            (
+              node["wheelchair"]["name"]($b);
+              way["wheelchair"]["name"]($b);
+              node["toilets:wheelchair"="yes"]["name"]($b);
+              node["entrance:wheelchair"]["name"]($b);
+              node["tactile_paving"="yes"]["name"]($b);
+              node["railway"~"station|halt"]["name"]($b);
+              node["public_transport"="station"]["name"]($b);
+            );
+            out center 250;
+        """.trimIndent()
+        val response = executeQuery(query, liveRestTemplate) ?: return emptyList()
+        return response.elements.mapNotNull { mapToExternalPlace(it) }
     }
 
     internal fun buildQuery(bbox: BoundingBox): String {
@@ -75,7 +109,7 @@ class OsmOverpassAdapter(
         """.trimIndent()
     }
 
-    private fun executeQuery(query: String): OverpassResponse? {
+    private fun executeQuery(query: String, client: RestTemplate = restTemplate): OverpassResponse? {
         return try {
             val headers = HttpHeaders()
             headers.contentType = MediaType.APPLICATION_FORM_URLENCODED
@@ -83,7 +117,7 @@ class OsmOverpassAdapter(
             val body = LinkedMultiValueMap<String, String>()
             body.add("data", query)
             val request = HttpEntity(body, headers)
-            val responseStr = restTemplate.postForObject(overpassUrl, request, String::class.java)
+            val responseStr = client.postForObject(overpassUrl, request, String::class.java)
             objectMapper.readValue(responseStr, OverpassResponse::class.java)
         } catch (e: Exception) {
             logger.error("Overpass API error: ${e.message}", e)
@@ -96,6 +130,7 @@ class OsmOverpassAdapter(
         val name = tags["name"] ?: tags["name:en"] ?: return null
         val lat = element.lat ?: element.center?.lat ?: return null
         val lng = element.lon ?: element.center?.lon ?: return null
+        val geo = GeoRegionResolver.resolve(lat, lng, tags)
 
         return ExternalPlace(
             externalId = "osm:${element.type}:${element.id}",
@@ -105,8 +140,10 @@ class OsmOverpassAdapter(
             latitude = lat,
             longitude = lng,
             address = buildAddress(tags),
-            city = tags["addr:city"] ?: MalaysiaGeoUtils.city(lat, lng),
-            state = tags["addr:state"] ?: MalaysiaGeoUtils.state(lat, lng),
+            city = geo.city,
+            state = geo.state,
+            countryCode = geo.countryCode,
+            country = geo.country,
             category = determineCategory(tags),
             wheelchairAccess = parseWheelchairTag(tags["wheelchair"]),
             hasAccessibleToilet = tags["toilets:wheelchair"]?.let { it == "yes" }

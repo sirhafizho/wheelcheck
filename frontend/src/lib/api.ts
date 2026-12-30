@@ -120,6 +120,8 @@ class ApiClient {
         address: (row.address as string | null) ?? null,
         city: (row.city as string | undefined) ?? undefined,
         state: (row.state as string | undefined) ?? undefined,
+        countryCode: (row.country_code as string | undefined) ?? null,
+        country: (row.country as string | undefined) ?? null,
         category: (row.category as string | undefined) ?? undefined,
         accessibilityLevel: (row.accessibility_level as Place['accessibilityLevel']) ?? 'UNKNOWN',
         reviewCount: Number(row.review_count ?? 0),
@@ -186,6 +188,7 @@ class ApiClient {
     const urlParams = new URLSearchParams({ page: String(page), size: String(size) });
     if (params.category) urlParams.set('category', params.category);
     if (params.city) urlParams.set('city', params.city);
+    if (params.country) urlParams.set('country', params.country);
     if (params.accessLevel) urlParams.set('accessLevel', params.accessLevel);
     if (params.query) urlParams.set('q', params.query);
     const queryString = urlParams.toString();
@@ -197,12 +200,15 @@ class ApiClient {
     return { data: response.content, total: response.totalElements };
   }
 
-  async getFilters(): Promise<{
+  async getFilters(country?: string): Promise<{
+    countries?: { code: string; name: string; count: number }[];
     regions: { name: string; count: number }[];
     categories: { name: string; count: number }[];
     cities: { name: string; count: number }[];
   }> {
-    return cachedFetch('filters', () => this.fetch('/places/filters'), CACHE_TTL.FILTERS);
+    const normalized = country?.trim().toUpperCase();
+    const qs = normalized ? `?country=${encodeURIComponent(normalized)}` : '';
+    return cachedFetch(`filters:${normalized || 'ALL'}`, () => this.fetch(`/places/filters${qs}`), CACHE_TTL.FILTERS);
   }
 
   async getPlace(id: string): Promise<ApiResponse<Place>> {

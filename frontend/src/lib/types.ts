@@ -10,6 +10,8 @@ export interface Place {
   address: string | null;
   city?: string;
   state?: string;
+  countryCode?: string | null;
+  country?: string | null;
   dataSource?: string;
   category?: string;
   accessibilityLevel: AccessLevel | null;
@@ -87,6 +89,7 @@ export interface PlaceSearchParams {
   accessibilityFeatures?: AccessibilityFeature[];
   category?: string;
   city?: string;
+  country?: string;
   limit?: number;
   offset?: number;
   page?: number;

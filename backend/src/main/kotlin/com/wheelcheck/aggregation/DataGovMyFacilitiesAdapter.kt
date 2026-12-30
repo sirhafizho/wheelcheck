@@ -86,6 +86,8 @@ class DataGovMyFacilitiesAdapter(
             address = facility.address ?: null,
             city = geo.city,
             state = geo.state,
+            countryCode = "MY",
+            country = "Malaysia",
             category = category,
             wheelchairAccess = WheelchairAccess.UNKNOWN,
             rawTags = buildRawTags(facility)
@@ -127,6 +129,8 @@ class DataGovMyFacilitiesAdapter(
             address = record["address"]?.toString() ?: null,
             city = geo.city,
             state = geo.state,
+            countryCode = "MY",
+            country = "Malaysia",
             category = ds.category,
             wheelchairAccess = WheelchairAccess.UNKNOWN,
             rawTags = buildMapRecordTags(record, ds)

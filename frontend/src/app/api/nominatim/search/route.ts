@@ -6,7 +6,9 @@ const USER_AGENT = 'WheelCheck/1.0 (location picker)';
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams.get('q')?.trim().slice(0, 120);
   const rawLocale = request.nextUrl.searchParams.get('locale')?.trim();
-  const locale = rawLocale === 'ms' ? 'ms' : 'en';
+  const locale = rawLocale === 'ms' ? 'ms' : rawLocale === 'de' ? 'de' : 'en';
+  const rawCountryCodes = request.nextUrl.searchParams.get('countrycodes')?.trim().toLowerCase();
+  const rawViewbox = request.nextUrl.searchParams.get('viewbox')?.trim();
 
   if (!query || query.length < 2) {
     return NextResponse.json([]);
@@ -15,8 +17,14 @@ export async function GET(request: NextRequest) {
   const url = new URL(NOMINATIM_URL);
   url.searchParams.set('format', 'json');
   url.searchParams.set('q', query);
-  url.searchParams.set('countrycodes', 'my');
   url.searchParams.set('limit', '5');
+
+  if (rawCountryCodes && /^[a-z]{2}(,[a-z]{2})*$/.test(rawCountryCodes)) {
+    url.searchParams.set('countrycodes', rawCountryCodes);
+  }
+  if (rawViewbox && /^-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(rawViewbox)) {
+    url.searchParams.set('viewbox', rawViewbox);
+  }
 
   try {
     const response = await fetch(url.toString(), {

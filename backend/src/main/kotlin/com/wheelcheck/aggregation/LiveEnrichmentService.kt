@@ -11,15 +11,17 @@ import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Service
 import java.time.Instant
-import java.util.concurrent.CompletableFuture
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 
 /**
- * Live enrichment service that queries external data sources in parallel with DB
- * and merges results. Uses a simple TTL cache to avoid hammering external APIs.
- * New discoveries are asynchronously saved to DB (shadow enrichment).
+ * Live enrichment service that queries external data sources (Overpass) in parallel
+ * or on-demand for unseeded regions (e.g. Germany / global).
+ *
+ * Uses a 10-minute grid cache and selective persistence outside Malaysia so
+ * free-tier database storage stays lean while global panning shows real places immediately.
  */
 @Service
 class LiveEnrichmentService(
@@ -29,7 +31,6 @@ class LiveEnrichmentService(
     private val logger = LoggerFactory.getLogger(LiveEnrichmentService::class.java)
     private val geometryFactory = GeometryFactory(PrecisionModel(), 4326)
 
-    // Simple cache: grid cell key -> (timestamp, results)
     private val cache = ConcurrentHashMap<String, CachedResult>()
     private val cacheTtlMs = TimeUnit.MINUTES.toMillis(10)
     private val gridSizeDegrees = 0.02 // ~2km grid cells
@@ -39,9 +40,45 @@ class LiveEnrichmentService(
         val places: List<ExternalPlace>
     )
 
-    // Throttle: only allow one shadow-enrich per grid cell per 10 minutes
     private val enrichedRecently = ConcurrentHashMap<String, Long>()
     private val enrichCooldownMs = TimeUnit.MINUTES.toMillis(10)
+
+    /**
+     * Fetch live places from the grid cache or fast Overpass query (for unseeded areas),
+     * and schedule selective persistence in the background.
+     */
+    fun fetchLiveCandidates(lat: Double, lng: Double, radiusMeters: Int): List<PlaceDto> {
+        if (!GeoRegionResolver.isSaneCoordinate(lat, lng)) {
+            return emptyList()
+        }
+        val cappedRadius = radiusMeters.coerceIn(200, 3000)
+        val bbox = radiusToBbox(lat, lng, cappedRadius)
+        val cacheKey = bboxToGridKey(bbox)
+
+        val now = System.currentTimeMillis()
+        val cached = cache[cacheKey]
+        val externalPlaces = if (cached != null && (now - cached.timestamp) < cacheTtlMs) {
+            cached.places
+        } else {
+            val fetched = try {
+                osmAdapter.fetchLivePlaces(bbox)
+            } catch (e: Exception) {
+                logger.debug("Live Overpass skipped for $cacheKey: ${e.message}")
+                emptyList()
+            }
+            cache[cacheKey] = CachedResult(now, fetched)
+            if (fetched.isNotEmpty()) {
+                val lastEnriched = enrichedRecently[cacheKey]
+                if (lastEnriched == null || (now - lastEnriched) >= enrichCooldownMs) {
+                    enrichedRecently[cacheKey] = now
+                    shadowSaveAsync(fetched)
+                }
+            }
+            fetched
+        }
+
+        return externalPlaces.map { it.toDto() }
+    }
 
     /**
      * Trigger background shadow enrichment without blocking the caller.
@@ -49,25 +86,30 @@ class LiveEnrichmentService(
      */
     @Async
     fun triggerShadowEnrichAsync(lat: Double, lng: Double, radiusMeters: Int) {
-        if (!MalaysiaGeoUtils.isWithinMalaysia(lat, lng)) {
+        if (!GeoRegionResolver.isSaneCoordinate(lat, lng)) {
             return
         }
-        val bbox = radiusToBbox(lat, lng, radiusMeters)
+        val bbox = radiusToBbox(lat, lng, radiusMeters.coerceIn(200, 5000))
         val cacheKey = bboxToGridKey(bbox)
 
+        val now = System.currentTimeMillis()
         val lastEnriched = enrichedRecently[cacheKey]
-        if (lastEnriched != null && (System.currentTimeMillis() - lastEnriched) < enrichCooldownMs) {
-            return // Already enriched recently, skip
+        if (lastEnriched != null && (now - lastEnriched) < enrichCooldownMs) {
+            return
         }
-        enrichedRecently[cacheKey] = System.currentTimeMillis()
+        enrichedRecently[cacheKey] = now
 
         try {
             val cached = cache[cacheKey]
-            val externalPlaces = if (cached != null && (System.currentTimeMillis() - cached.timestamp) < cacheTtlMs) {
+            val externalPlaces = if (cached != null && (now - cached.timestamp) < cacheTtlMs) {
                 cached.places
             } else {
-                val fetched = osmAdapter.fetchPlaces(bbox)
-                cache[cacheKey] = CachedResult(System.currentTimeMillis(), fetched)
+                val fetched = if (MalaysiaGeoUtils.isWithinMalaysia(lat, lng)) {
+                    osmAdapter.fetchPlaces(bbox)
+                } else {
+                    osmAdapter.fetchLivePlaces(bbox)
+                }
+                cache[cacheKey] = CachedResult(now, fetched)
                 fetched
             }
             shadowSaveAsync(externalPlaces)
@@ -83,16 +125,15 @@ class LiveEnrichmentService(
         if (livePlaces.isEmpty()) return dbPlaces
 
         val merged = dbPlaces.toMutableList()
+        val dbIds = dbPlaces.map { it.id }.toSet()
         val dbNames = dbPlaces.map { it.name.lowercase().replace(" ", "") }.toSet()
         val dbCoords = dbPlaces.map { Pair(it.latitude, it.longitude) }
 
         for (livePlace in livePlaces) {
+            if (livePlace.id in dbIds) continue
             val normalizedName = livePlace.name.lowercase().replace(" ", "")
-
-            // Skip if name already exists in DB results
             if (normalizedName in dbNames) continue
 
-            // Skip if very close to an existing DB result (within 50m)
             val tooClose = dbCoords.any { (lat, lng) ->
                 haversineDistance(lat, lng, livePlace.latitude, livePlace.longitude) < 50
             }
@@ -104,8 +145,19 @@ class LiveEnrichmentService(
         return merged
     }
 
+    internal fun hasExplicitAccessibilityData(ep: ExternalPlace): Boolean {
+        return ep.wheelchairAccess != WheelchairAccess.UNKNOWN ||
+            ep.hasAccessibleToilet != null ||
+            ep.hasTactilePaving != null ||
+            !ep.osmEntranceWheelchair.isNullOrBlank() ||
+            ep.osmKerbTactile != null ||
+            !ep.rawTags["ramp:wheelchair"].isNullOrBlank()
+    }
+
     /**
      * Asynchronously save new discoveries to DB.
+     * Outside Malaysia, selectively persists only venues with explicit accessibility tags
+     * to keep free-tier Postgres storage focused on high-signal records.
      */
     @Async
     fun shadowSaveAsync(externalPlaces: List<ExternalPlace>) {
@@ -125,14 +177,20 @@ class LiveEnrichmentService(
 
         for (ep in externalPlaces) {
             try {
-                if (!MalaysiaGeoUtils.isWithinMalaysia(ep.latitude, ep.longitude) ||
-                    ep.city.equals("Singapore", ignoreCase = true) ||
-                    ep.rawTags["addr:country"]?.uppercase() in setOf("SG", "ID", "TH", "BN")
-                ) {
+                if (!GeoRegionResolver.isSaneCoordinate(ep.latitude, ep.longitude)) {
                     skipped++
                     continue
                 }
-                // Check if already in DB by batch-fetched externalIds
+
+                val geo = GeoRegionResolver.resolve(ep.latitude, ep.longitude, ep.rawTags)
+                val countryCode = ep.countryCode ?: geo.countryCode
+
+                // Selective persistence outside MY: only persist explicitly accessibility-tagged venues
+                if (countryCode != "MY" && !hasExplicitAccessibilityData(ep)) {
+                    skipped++
+                    continue
+                }
+
                 val alreadyExists = if (existingOsmIds != null) {
                     ep.externalId in existingOsmIds
                 } else {
@@ -143,7 +201,12 @@ class LiveEnrichmentService(
                     continue
                 }
 
-                // Check by proximity (within 50m) + name match
+                val deterministicId = UUID.nameUUIDFromBytes(ep.externalId.toByteArray())
+                if (placeRepository.existsById(deterministicId)) {
+                    skipped++
+                    continue
+                }
+
                 val nearby = placeRepository.findNearby(ep.latitude, ep.longitude, 50, 5)
                 val nameMatch = nearby.any { it.name.equals(ep.name, ignoreCase = true) }
                 if (nameMatch) {
@@ -151,17 +214,17 @@ class LiveEnrichmentService(
                     continue
                 }
 
-                // Save new place
                 val point = geometryFactory.createPoint(Coordinate(ep.longitude, ep.latitude))
-                val geo = MalaysiaGeoUtils.lookup(ep.latitude, ep.longitude)
-
                 val place = Place(
+                    id = deterministicId,
                     name = ep.name,
                     nameMs = ep.nameMs,
                     location = point,
                     address = ep.address,
                     city = ep.city.ifBlank { geo.city },
                     state = ep.state ?: geo.state,
+                    countryCode = countryCode,
+                    country = ep.country ?: geo.country,
                     category = ep.category,
                     accessibilityLevel = ep.wheelchairAccess.toAccessLevel(),
                     osmId = ep.externalId,
@@ -185,27 +248,22 @@ class LiveEnrichmentService(
         }
 
         if (saved > 0) {
-            logger.info("Shadow enrichment: saved $saved new places, skipped $skipped duplicates")
+            logger.info("Shadow enrichment: saved $saved new places, skipped $skipped")
         }
     }
 
-    /**
-     * Convert lat/lng/radius to a BoundingBox.
-     */
     private fun radiusToBbox(lat: Double, lng: Double, radiusMeters: Int): BoundingBox {
         val latDelta = radiusMeters / 111_320.0
-        val lngDelta = radiusMeters / (111_320.0 * cos(Math.toRadians(lat)))
+        val cosLat = cos(Math.toRadians(lat)).coerceAtLeast(0.1)
+        val lngDelta = radiusMeters / (111_320.0 * cosLat)
         return BoundingBox(
-            south = lat - latDelta,
-            west = lng - lngDelta,
-            north = lat + latDelta,
-            east = lng + lngDelta
+            south = (lat - latDelta).coerceIn(-85.0, 85.0),
+            west = (lng - lngDelta).coerceIn(-180.0, 180.0),
+            north = (lat + latDelta).coerceIn(-85.0, 85.0),
+            east = (lng + lngDelta).coerceIn(-180.0, 180.0)
         )
     }
 
-    /**
-     * Convert a bbox to a grid cell key for caching.
-     */
     private fun bboxToGridKey(bbox: BoundingBox): String {
         val gridLat = (bbox.south / gridSizeDegrees).toInt()
         val gridLng = (bbox.west / gridSizeDegrees).toInt()
@@ -214,9 +272,6 @@ class LiveEnrichmentService(
         return "$gridLat,$gridLng-$gridLatEnd,$gridLngEnd"
     }
 
-    /**
-     * Haversine distance in meters between two coordinates.
-     */
     private fun haversineDistance(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
         val R = 6371000.0
         val dLat = Math.toRadians(lat2 - lat1)
@@ -228,34 +283,36 @@ class LiveEnrichmentService(
         return R * c
     }
 
-    private fun ExternalPlace.toDto() = PlaceDto(
-        id = java.util.UUID.nameUUIDFromBytes(externalId.toByteArray()),
-        name = name,
-        nameMs = nameMs,
-        latitude = latitude,
-        longitude = longitude,
-        address = address,
-        city = city,
-        state = state,
-        category = category,
-        accessibilityLevel = wheelchairAccess.toAccessLevel(),
-        reviewCount = 0,
-        createdAt = Instant.now(),
-        isLive = true,
-        dataSource = sourceType.name,
-        description = description,
-        osmWheelchairTag = rawTags["wheelchair"],
-        osmToiletAccessible = hasAccessibleToilet,
-        osmTactilePaving = hasTactilePaving,
-        osmSurface = rawTags["surface"],
-        osmIncline = rawTags["incline"],
-        osmEntranceWheelchair = rawTags["entrance:wheelchair"] ?: rawTags["_entrance_wheelchair"],
-        osmKerbTactile = (rawTags["kerb:tactile_paving"] ?: rawTags["_kerb"])?.let { it == "yes" }
-    )
+    private fun ExternalPlace.toDto(): PlaceDto {
+        val geo = GeoRegionResolver.resolve(latitude, longitude, rawTags)
+        return PlaceDto(
+            id = UUID.nameUUIDFromBytes(externalId.toByteArray()),
+            name = name,
+            nameMs = nameMs,
+            latitude = latitude,
+            longitude = longitude,
+            address = address,
+            city = city.ifBlank { geo.city },
+            state = state ?: geo.state,
+            countryCode = countryCode ?: geo.countryCode,
+            country = country ?: geo.country,
+            category = category,
+            accessibilityLevel = wheelchairAccess.toAccessLevel(),
+            reviewCount = 0,
+            createdAt = Instant.now(),
+            isLive = true,
+            dataSource = sourceType.name,
+            description = description,
+            osmWheelchairTag = rawTags["wheelchair"],
+            osmToiletAccessible = hasAccessibleToilet,
+            osmTactilePaving = hasTactilePaving,
+            osmSurface = rawTags["surface"],
+            osmIncline = rawTags["incline"],
+            osmEntranceWheelchair = rawTags["entrance:wheelchair"] ?: rawTags["_entrance_wheelchair"],
+            osmKerbTactile = (rawTags["kerb:tactile_paving"] ?: rawTags["_kerb"])?.let { it == "yes" }
+        )
+    }
 
-    /**
-     * Evict stale cache entries (called periodically or on demand).
-     */
     fun evictStaleCache() {
         val now = System.currentTimeMillis()
         cache.entries.removeIf { (now - it.value.timestamp) > cacheTtlMs }

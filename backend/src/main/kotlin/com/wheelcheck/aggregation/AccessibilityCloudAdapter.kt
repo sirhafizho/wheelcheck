@@ -81,15 +81,24 @@ class AccessibilityCloudAdapter(
             }
         }
 
+        val lat = coords[1]
+        val lng = coords[0]
+        val geo = GeoRegionResolver.resolve(lat, lng, buildMap {
+            props.address?.city?.let { put("addr:city", it) }
+            props.address?.countryCode?.let { put("addr:country", it) }
+        })
+
         return ExternalPlace(
             externalId = "a11y:${feature.id ?: props.originalId ?: return null}",
             sourceType = DataSourceType.ACCESSIBILITY_CLOUD,
             name = name,
-            latitude = coords[1],
-            longitude = coords[0],
+            latitude = lat,
+            longitude = lng,
             address = props.address?.full ?: null,
-            city = props.address?.city ?: MalaysiaGeoUtils.city(coords[1], coords[0]),
-            state = MalaysiaGeoUtils.state(coords[1], coords[0]),
+            city = props.address?.city ?: geo.city,
+            state = geo.state,
+            countryCode = geo.countryCode,
+            country = geo.country,
             category = determineCategory(props.category ?: ""),
             wheelchairAccess = wheelchairAccess,
             hasAccessibleToilet = props.accessibility?.restrooms?.isAccessibleWithWheelchair,
@@ -159,7 +168,8 @@ data class A11yProperties(
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class A11yAddress(
     val full: String? = null,
-    val city: String? = null
+    val city: String? = null,
+    val countryCode: String? = null
 )
 
 @JsonIgnoreProperties(ignoreUnknown = true)

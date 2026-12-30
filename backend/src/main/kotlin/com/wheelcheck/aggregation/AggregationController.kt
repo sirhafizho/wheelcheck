@@ -84,6 +84,11 @@ class AggregationController(
     fun importRegion(@PathVariable region: AggregationService.MalaysiaRegion): List<ImportStats> =
         aggregationService.importFromRegion(region)
 
+    // Germany city import endpoint — POST /api/aggregation/import/germany/BERLIN
+    @PostMapping("/import/germany/{region}")
+    fun importGermanyRegion(@PathVariable region: AggregationService.GermanyRegion): List<ImportStats> =
+        aggregationService.importFromGermanyRegion(region)
+
     // Arbitrary bounding box for custom areas
     @PostMapping("/import/custom")
     fun importCustom(@RequestBody bbox: BoundingBox): List<ImportStats> =

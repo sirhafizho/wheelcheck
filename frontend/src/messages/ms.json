@@ -49,9 +49,11 @@
   },
   "filters": {
     "title": "Penapis",
+    "country": "Negara",
     "region": "Wilayah",
     "category": "Kategori",
     "accessibility": "Kebolehcapaian",
+    "allCountries": "Semua negara",
     "allRegions": "Semua wilayah",
     "allCategories": "Semua kategori",
     "allLevels": "Semua tahap",

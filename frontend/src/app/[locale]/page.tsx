@@ -178,9 +178,11 @@ export default function HomePage() {
   const targetPlaceId = urlSearchParams.get('placeId');
   const targetLat = urlSearchParams.get('lat');
   const targetLng = urlSearchParams.get('lng');
+  const targetZoom = urlSearchParams.get('zoom');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [geoSuggestions, setGeoSuggestions] = useState<Array<{ place_id: number; display_name: string; lat: string; lon: string }>>([]);
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [activePlaceId, setActivePlaceId] = useState<string | null>(null);
   const [activeFilters, setActiveFilters] = useState<AccessibilityFeature[]>([]);
@@ -282,6 +284,30 @@ export default function HomePage() {
   const suggestionsPending = normalizedQuery.length >= 2 && (debouncedSearch !== normalizedQuery || placesLoading);
   const shouldShowSuggestionPanel = searchFocused && showSuggestions && normalizedQuery.length >= 2;
 
+  // Global geocoding fallback when searching a city/address outside seeded DB (e.g. Berlin, Munich)
+  useEffect(() => {
+    if (!searchFocused || debouncedSearch.length < 2 || placesLoading || suggestions.length >= 3) {
+      if (debouncedSearch.length < 2) setGeoSuggestions([]);
+      return;
+    }
+
+    let cancelled = false;
+    fetch(`/api/nominatim/search?q=${encodeURIComponent(debouncedSearch)}&locale=${locale}`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data)) {
+          setGeoSuggestions(data.slice(0, 3));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setGeoSuggestions([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedSearch, locale, placesLoading, searchFocused, suggestions.length]);
+
   useEffect(() => () => {
     if (blurTimeoutRef.current) {
       clearTimeout(blurTimeoutRef.current);
@@ -304,13 +330,14 @@ export default function HomePage() {
 
     const lat = parseFloat(targetLat);
     const lng = parseFloat(targetLng);
+    const parsedZoom = targetZoom ? parseInt(targetZoom, 10) : NaN;
 
     if (Number.isNaN(lat) || Number.isNaN(lng)) {
       return;
     }
 
-    setFlyToCoords({ lat, lng, zoom: 17 });
-  }, [targetLat, targetLng]);
+    setFlyToCoords({ lat, lng, zoom: Number.isFinite(parsedZoom) ? Math.min(Math.max(parsedZoom, 5), 18) : 17 });
+  }, [targetLat, targetLng, targetZoom]);
 
   useEffect(() => {
     if (!targetPlaceId || places.length === 0) {
@@ -367,6 +394,24 @@ export default function HomePage() {
     setActivePlaceId(place.id);
     closeSuggestions();
     flyToPlace(place);
+  };
+
+  const handleGeoSuggestionSelect = (item: { display_name: string; lat: string; lon: string }) => {
+    if (blurTimeoutRef.current) {
+      clearTimeout(blurTimeoutRef.current);
+    }
+
+    const lat = parseFloat(item.lat);
+    const lng = parseFloat(item.lon);
+    if (Number.isNaN(lat) || Number.isNaN(lng)) return;
+
+    setSearchQuery('');
+    setSearchFocused(false);
+    setSelectedPlace(null);
+    setActivePlaceId(null);
+    setGeoSuggestions([]);
+    closeSuggestions();
+    setFlyToCoords({ lat, lng, zoom: 14 });
   };
 
   const handleMyLocation = () => {
@@ -583,7 +628,7 @@ export default function HomePage() {
                 <LoadingSpinner size="sm" />
                 <span>{t('common.loading')}</span>
               </div>
-            ) : suggestions.length > 0 ? (
+            ) : (suggestions.length > 0 || geoSuggestions.length > 0) ? (
               <ul className="divide-y divide-black/5" role="listbox">
                 {suggestions.map((place) => {
                   const category = formatCategory(place.category);
@@ -627,6 +672,27 @@ export default function HomePage() {
                     </li>
                   );
                 })}
+                {geoSuggestions.map((geo) => (
+                  <li key={`geo-${geo.place_id}`}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      data-testid="geo-suggestion"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => handleGeoSuggestionSelect(geo)}
+                      className="w-full px-4 py-2.5 text-left transition-colors hover:bg-emerald-50/70"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <MapPinIcon className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-medium text-gray-700">{geo.display_name}</p>
+                          <p className="text-[10px] text-emerald-600">Jump map to this location</p>
+                        </div>
+                      </div>
+                    </button>
+                  </li>
+                ))}
               </ul>
             ) : (
               <div className="px-4 py-3 text-sm text-gray-600">{t('places.noResults')}</div>

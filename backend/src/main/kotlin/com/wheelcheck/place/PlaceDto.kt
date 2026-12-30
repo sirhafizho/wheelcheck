@@ -16,6 +16,8 @@ data class PlaceDto(
     val address: String? = null,
     val city: String,
     val state: String? = null,
+    val countryCode: String? = null,
+    val country: String? = null,
     val category: Category,
     val accessibilityLevel: AccessLevel,
     val reviewCount: Int,

@@ -19,11 +19,13 @@ import { Button } from '@/components/ui/Button';
 const PAGE_SIZE = 20;
 
 interface FilterOption {
+  code?: string;
   name: string;
   count: number;
 }
 
 interface Filters {
+  countries?: FilterOption[];
   regions: FilterOption[];
   categories: FilterOption[];
   cities: FilterOption[];
@@ -56,22 +58,24 @@ export default function PlacesPage({ params }: PlacesPageProps) {
 
   // Filter state
   const [filters, setFilters] = useState<Filters | null>(null);
+  const [selectedCountry, setSelectedCountry] = useState('');
   const [selectedRegion, setSelectedRegion] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedAccess, setSelectedAccess] = useState('');
   const [showFilters, setShowFilters] = useState(false);
 
-  const activeFilterCount = [selectedRegion, selectedCategory, selectedAccess].filter(Boolean).length;
+  const activeFilterCount = [selectedCountry, selectedRegion, selectedCategory, selectedAccess].filter(Boolean).length;
 
-  // Load available filters on mount
+  // Load available filters on mount & whenever country changes
   useEffect(() => {
-    api.getFilters().then(setFilters).catch(() => {});
-  }, []);
+    api.getFilters(selectedCountry || undefined).then(setFilters).catch(() => {});
+  }, [selectedCountry]);
 
   const loadPlaces = useCallback(async ({
     nextPage,
     append,
     query,
+    country,
     city,
     category,
     accessLevel,
@@ -79,6 +83,7 @@ export default function PlacesPage({ params }: PlacesPageProps) {
     nextPage: number;
     append: boolean;
     query: string;
+    country?: string;
     city?: string;
     category?: string;
     accessLevel?: string;
@@ -94,11 +99,11 @@ export default function PlacesPage({ params }: PlacesPageProps) {
     setError(null);
 
     try {
-      const hasFilters = !!(city || category || accessLevel);
+      const hasFilters = !!(country || city || category || accessLevel);
       const response = await api.searchPlaces(
         query && !hasFilters
           ? { query }
-          : { page: nextPage, size: PAGE_SIZE, query: query || undefined, city, category, accessLevel }
+          : { page: nextPage, size: PAGE_SIZE, query: query || undefined, country, city, category, accessLevel }
       );
 
       if (requestId !== requestIdRef.current) {
@@ -138,11 +143,12 @@ export default function PlacesPage({ params }: PlacesPageProps) {
       nextPage: 0,
       append: false,
       query: debouncedSearch,
+      country: selectedCountry || undefined,
       city: selectedRegion || undefined,
       category: selectedCategory || undefined,
       accessLevel: selectedAccess || undefined,
     });
-  }, [debouncedSearch, selectedRegion, selectedCategory, selectedAccess, loadPlaces]);
+  }, [debouncedSearch, selectedCountry, selectedRegion, selectedCategory, selectedAccess, loadPlaces]);
 
   const handleLoadMore = async () => {
     const nextPage = page + 1;
@@ -150,6 +156,7 @@ export default function PlacesPage({ params }: PlacesPageProps) {
       nextPage,
       append: true,
       query: debouncedSearch,
+      country: selectedCountry || undefined,
       city: selectedRegion || undefined,
       category: selectedCategory || undefined,
       accessLevel: selectedAccess || undefined,
@@ -238,7 +245,30 @@ export default function PlacesPage({ params }: PlacesPageProps) {
             {/* Filter dropdowns */}
             {showFilters && (
               <div className="mb-5 rounded-xl bg-white ring-1 ring-black/5 p-4 space-y-3">
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {/* Country filter */}
+                  <div>
+                    <label htmlFor="filter-country" className="block text-xs font-medium text-gray-500 mb-1">
+                      {tFilters('country')}
+                    </label>
+                    <select
+                      id="filter-country"
+                      value={selectedCountry}
+                      onChange={(e) => {
+                        setSelectedCountry(e.target.value);
+                        setSelectedRegion('');
+                      }}
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[40px]"
+                    >
+                      <option value="">{tFilters('allCountries')}</option>
+                      {filters?.countries?.map((c) => (
+                        <option key={c.code || c.name} value={c.code || c.name}>
+                          {c.name} ({c.count.toLocaleString()})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   {/* Region/State filter */}
                   <div>
                     <label htmlFor="filter-region" className="block text-xs font-medium text-gray-500 mb-1">
@@ -304,6 +334,7 @@ export default function PlacesPage({ params }: PlacesPageProps) {
                   <button
                     type="button"
                     onClick={() => {
+                      setSelectedCountry('');
                       setSelectedRegion('');
                       setSelectedCategory('');
                       setSelectedAccess('');
@@ -320,6 +351,14 @@ export default function PlacesPage({ params }: PlacesPageProps) {
             {/* Active filter pills (shown when filters panel is closed) */}
             {!showFilters && activeFilterCount > 0 && (
               <div className="flex flex-wrap gap-2 mb-4">
+                {selectedCountry && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
+                    {selectedCountry}
+                    <button type="button" onClick={() => { setSelectedCountry(''); setSelectedRegion(''); }} className="hover:text-red-500">
+                      <XMarkIcon className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                )}
                 {selectedRegion && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
                     {selectedRegion}

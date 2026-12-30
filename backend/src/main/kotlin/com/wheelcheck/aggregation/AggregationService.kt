@@ -39,7 +39,18 @@ class AggregationService(
         FULL_MALAYSIA(BoundingBox(south = 0.85, west = 99.60, north = 7.40, east = 119.30));
     }
 
+    enum class GermanyRegion(val bbox: BoundingBox) {
+        BERLIN(BoundingBox(south = 52.34, west = 13.09, north = 52.68, east = 13.76)),
+        MUNICH(BoundingBox(south = 48.06, west = 11.36, north = 48.25, east = 11.72)),
+        HAMBURG(BoundingBox(south = 53.40, west = 9.73, north = 53.73, east = 10.33)),
+        FRANKFURT(BoundingBox(south = 50.01, west = 8.47, north = 50.23, east = 8.80)),
+        COLOGNE(BoundingBox(south = 50.83, west = 6.77, north = 51.08, east = 7.16));
+    }
+
     fun importFromRegion(region: MalaysiaRegion): List<ImportStats> =
+        importFromAllSources(region.bbox)
+
+    fun importFromGermanyRegion(region: GermanyRegion): List<ImportStats> =
         importFromAllSources(region.bbox)
 
     /**
@@ -122,15 +133,19 @@ class AggregationService(
         // Create new place
         val point = geometryFactory.createPoint(Coordinate(ep.longitude, ep.latitude))
         val accessLevel = ep.wheelchairAccess.toAccessLevel()
-        val geo = MalaysiaGeoUtils.lookup(ep.latitude, ep.longitude)
+        val geo = GeoRegionResolver.resolve(ep.latitude, ep.longitude, ep.rawTags)
+        val deterministicId = java.util.UUID.nameUUIDFromBytes(ep.externalId.toByteArray())
 
         val place = Place(
+            id = deterministicId,
             name = ep.name,
             nameMs = ep.nameMs,
             location = point,
             address = ep.address,
             city = ep.city.ifBlank { geo.city },
             state = ep.state ?: geo.state,
+            countryCode = ep.countryCode ?: geo.countryCode,
+            country = ep.country ?: geo.country,
             category = ep.category,
             accessibilityLevel = accessLevel,
             osmId = ep.externalId,
@@ -165,7 +180,7 @@ class AggregationService(
             existing.accessibilityLevel
         }
 
-        val geo = MalaysiaGeoUtils.lookup(ep.latitude, ep.longitude)
+        val geo = GeoRegionResolver.resolve(ep.latitude, ep.longitude, ep.rawTags)
         val updated = existing.copy(
             osmId = existing.osmId ?: ep.externalId,
             dataSource = if (existing.dataSource == "SEED") ep.sourceType.name else existing.dataSource,
@@ -178,6 +193,8 @@ class AggregationService(
             osmEntranceWheelchair = ep.osmEntranceWheelchair ?: existing.osmEntranceWheelchair,
             osmKerbTactile = ep.osmKerbTactile ?: existing.osmKerbTactile,
             state = existing.state ?: ep.state ?: geo.state,
+            countryCode = existing.countryCode ?: ep.countryCode ?: geo.countryCode,
+            country = existing.country ?: ep.country ?: geo.country,
             accessibilityLevel = if (existing.reviewCount == 0) updatedLevel else existing.accessibilityLevel,
             updatedAt = Instant.now()
         )

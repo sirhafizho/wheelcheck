@@ -36,6 +36,8 @@ data class ExternalPlace(
     val address: String? = null,
     val city: String = "",
     val state: String? = null,
+    val countryCode: String? = null,
+    val country: String? = null,
     val category: Category,
     val wheelchairAccess: WheelchairAccess = WheelchairAccess.UNKNOWN,
     val hasAccessibleToilet: Boolean? = null,

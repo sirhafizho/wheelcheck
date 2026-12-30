@@ -31,6 +31,12 @@ data class Place(
     @Column
     val state: String? = null,
 
+    @Column(name = "country_code", length = 2)
+    val countryCode: String? = null,
+
+    @Column(length = 100)
+    val country: String? = null,
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     val category: Category,

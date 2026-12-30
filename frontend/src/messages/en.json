@@ -49,9 +49,11 @@
   },
   "filters": {
     "title": "Filters",
+    "country": "Country",
     "region": "Region",
     "category": "Category",
     "accessibility": "Accessibility",
+    "allCountries": "All countries",
     "allRegions": "All regions",
     "allCategories": "All categories",
     "allLevels": "All levels",
@@ -138,9 +140,9 @@
       "notAccessible": "No accessible toilet",
       "unknown": "Not sure"
     },
-    "parking": "Is there OKU parking?",
+    "parking": "Is there accessible parking?",
     "parkingOptions": {
-      "full": "Yes, designated OKU parking",
+      "full": "Yes, designated accessible parking",
       "partial": "Yes, but not designated",
       "notAccessible": "No parking available",
       "unknown": "Not sure"

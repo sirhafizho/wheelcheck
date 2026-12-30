@@ -34,20 +34,21 @@ class PlaceController(
         @RequestParam(required = false) q: String?,
         @RequestParam(required = false) category: String?,
         @RequestParam(required = false) city: String?,
-        @RequestParam(required = false) accessLevel: String?
+        @RequestParam(required = false) accessLevel: String?,
+        @RequestParam(required = false) country: String?
     ): ResponseEntity<Page<PlaceDto>> {
         val pageable = PageRequest.of(page.coerceAtLeast(0), size.coerceIn(1, 100))
-        val hasFilters = listOf(q, category, city, accessLevel).any { !it.isNullOrBlank() }
+        val hasFilters = listOf(q, category, city, accessLevel, country).any { !it.isNullOrBlank() }
         return if (hasFilters) {
-            ResponseEntity.ok(placeService.searchApprovedWithFilters(q, category, city, accessLevel, pageable))
+            ResponseEntity.ok(placeService.searchApprovedWithFilters(q, category, city, accessLevel, country, pageable))
         } else {
             ResponseEntity.ok(placeService.findApproved(pageable))
         }
     }
 
     @GetMapping("/filters")
-    fun getAvailableFilters(): ResponseEntity<Map<String, Any>> {
-        val filters = placeService.getAvailableFilters()
+    fun getAvailableFilters(@RequestParam(required = false) country: String?): ResponseEntity<Map<String, Any>> {
+        val filters = placeService.getAvailableFilters(country)
         return ResponseEntity.ok()
             .cacheControl(CacheControl.maxAge(5, TimeUnit.MINUTES).cachePublic().staleWhileRevalidate(10, TimeUnit.MINUTES))
             .body(filters)

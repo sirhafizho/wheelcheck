@@ -137,6 +137,8 @@ class PrasaranaGtfsAdapter(
             address = null,
             city = MalaysiaGeoUtils.city(lat, lng),
             state = MalaysiaGeoUtils.state(lat, lng),
+            countryCode = "MY",
+            country = "Malaysia",
             category = Category.TRANSPORT,
             wheelchairAccess = wheelchairAccess,
             description = description,

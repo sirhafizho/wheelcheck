@@ -90,22 +90,34 @@ class GeminiEnrichmentService(
             place.osmEntranceWheelchair?.let { add("Entrance wheelchair: $it") }
         }.joinToString(", ").ifBlank { "No OSM data available" }
 
+        val countryName = place.country ?: when (place.countryCode?.uppercase()) {
+            "DE" -> "Germany"
+            "MY" -> "Malaysia"
+            else -> "the venue's country"
+        }
+        val standardGuidance = when (place.countryCode?.uppercase()) {
+            "DE" -> "German DIN 18040-1 / BGG (Barrierefreiheit) standards for public buildings, step-free entrances, accessible toilets (Euroschlüssel/DIN), and transit"
+            "MY" -> "Malaysian UBBL compliance (post-1991 buildings legally required to be accessible)"
+            else -> "Applicable national accessibility building standards and step-free access norms in $countryName"
+        }
+
         return """
-You are a wheelchair accessibility research assistant for Malaysia.
+You are a wheelchair accessibility research assistant for $countryName.
 Assess the wheelchair accessibility of this place based on your knowledge.
 
 Place Details:
 - Name: ${place.name}
 - Category: ${place.category.name.lowercase().replace('_', ' ')}
 - City: ${place.city}
-- State: ${place.state ?: "Malaysia"}
+- State/Region: ${place.state ?: countryName}
+- Country: $countryName
 - Address: ${place.address ?: "not specified"}
 - OSM Data: $osmInfo
 
 Consider:
 1. Any known accessibility features for this specific venue
-2. Malaysian UBBL compliance (post-1991 buildings legally required to be accessible)
-3. Building type and typical accessibility for this category in Malaysia
+2. $standardGuidance
+3. Building type and typical accessibility for this category in $countryName
 
 Respond ONLY with a valid JSON object in this exact format:
 {
@@ -119,8 +131,8 @@ Respond ONLY with a valid JSON object in this exact format:
 
 confidence_tier rules:
 - VERIFIED: Direct confirmation from OSM data or well-known official source
-- INFERRED: Indirect evidence (building type, UBBL compliance, partial info)
-- ASSUMPTION: No specific info; based on general Malaysian building standards only
+- INFERRED: Indirect evidence (building type, accessibility standards, partial info)
+- ASSUMPTION: No specific info; based on general building standards only
 
 Be honest about confidence. Most results will be INFERRED or ASSUMPTION.
         """.trimIndent()
@@ -203,11 +215,18 @@ Be honest about confidence. Most results will be INFERRED or ASSUMPTION.
         else -> buildDefaultAssumption(place)
     }
 
-    private fun buildDefaultAssumption(place: Place) = GeminiResult(
-        summary = "Wheelchair accessibility for ${place.name} has not been directly verified.",
-        confidenceTier = "ASSUMPTION", isAccessible = null,
-        reasoning = "No specific accessibility data found. Malaysian buildings post-1991 are legally required to be accessible under UBBL, but enforcement varies. We recommend contacting the venue directly.",
-        disclaimer = "This assessment is based on general Malaysian building standards only. Please call ahead before visiting.",
-        sources = emptyList(), photoUrl = null, modelUsed = "rule-based"
-    )
+    private fun buildDefaultAssumption(place: Place): GeminiResult {
+        val reasoning = when (place.countryCode?.uppercase()) {
+            "DE" -> "No specific accessibility data found. Public buildings in Germany are generally subject to DIN 18040-1 / BGG accessibility standards, though older buildings vary. We recommend contacting the venue directly."
+            "MY" -> "No specific accessibility data found. Malaysian buildings post-1991 are legally required to be accessible under UBBL, but enforcement varies. We recommend contacting the venue directly."
+            else -> "No specific accessibility data found. Accessibility depends on local building age and standards. We recommend contacting the venue directly."
+        }
+        return GeminiResult(
+            summary = "Wheelchair accessibility for ${place.name} has not been directly verified.",
+            confidenceTier = "ASSUMPTION", isAccessible = null,
+            reasoning = reasoning,
+            disclaimer = "This assessment is based on general regional building standards only. Please call ahead before visiting.",
+            sources = emptyList(), photoUrl = null, modelUsed = "rule-based"
+        )
+    }
 }

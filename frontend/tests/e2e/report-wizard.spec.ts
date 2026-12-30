@@ -39,10 +39,10 @@ test.describe('Report Wizard Flow', () => {
     await page.getByRole('button', { name: 'Next', exact: true }).click();
 
     // Step 3: Parking
-    await expect(page.getByRole('heading', { name: /oku parking/i })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('heading', { name: /accessible parking|oku parking/i })).toBeVisible({ timeout: 5000 });
     await expect(page.getByText('Step 3 of 6')).toBeVisible();
 
-    // Select "Yes, designated OKU parking"
+    // Select "Yes, designated accessible parking" (or OKU parking)
     await page.getByText(/yes, designated/i).click();
     await page.getByRole('button', { name: 'Next', exact: true }).click();
 

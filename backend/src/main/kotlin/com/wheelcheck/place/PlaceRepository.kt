@@ -150,6 +150,15 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
     ): Page<Place>
 
     @Query(value = """
+        SELECT country_code as code, COALESCE(country, country_code) as name, COUNT(*) as count
+        FROM places
+        WHERE status = 'APPROVED' AND country_code IS NOT NULL AND country_code != ''
+        GROUP BY country_code, country
+        ORDER BY count DESC
+    """, nativeQuery = true)
+    fun findDistinctCountriesWithCount(): List<Map<String, Any>>
+
+    @Query(value = """
         SELECT city as name, COUNT(*) as count
         FROM places
         WHERE status = 'APPROVED' AND city IS NOT NULL AND city != ''
@@ -158,6 +167,17 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
         LIMIT 50
     """, nativeQuery = true)
     fun findDistinctCitiesWithCount(): List<Map<String, Any>>
+
+    @Query(value = """
+        SELECT city as name, COUNT(*) as count
+        FROM places
+        WHERE status = 'APPROVED' AND city IS NOT NULL AND city != ''
+          AND (:country IS NULL OR country_code = :country)
+        GROUP BY city
+        ORDER BY count DESC
+        LIMIT 50
+    """, nativeQuery = true)
+    fun findDistinctCitiesWithCountByCountry(@Param("country") country: String?): List<Map<String, Any>>
 
     @Query(value = """
         SELECT category as name, COUNT(*) as count
@@ -169,6 +189,16 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
     fun findDistinctCategoriesWithCount(): List<Map<String, Any>>
 
     @Query(value = """
+        SELECT category as name, COUNT(*) as count
+        FROM places
+        WHERE status = 'APPROVED'
+          AND (:country IS NULL OR country_code = :country)
+        GROUP BY category
+        ORDER BY count DESC
+    """, nativeQuery = true)
+    fun findDistinctCategoriesWithCountByCountry(@Param("country") country: String?): List<Map<String, Any>>
+
+    @Query(value = """
         SELECT state as name, COUNT(*) as count
         FROM places
         WHERE status = 'APPROVED' AND state IS NOT NULL AND state != ''
@@ -176,6 +206,16 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
         ORDER BY count DESC
     """, nativeQuery = true)
     fun findDistinctStatesWithCount(): List<Map<String, Any>>
+
+    @Query(value = """
+        SELECT state as name, COUNT(*) as count
+        FROM places
+        WHERE status = 'APPROVED' AND state IS NOT NULL AND state != ''
+          AND (:country IS NULL OR country_code = :country)
+        GROUP BY state
+        ORDER BY count DESC
+    """, nativeQuery = true)
+    fun findDistinctStatesWithCountByCountry(@Param("country") country: String?): List<Map<String, Any>>
 
     @Query(value = """
         SELECT * FROM places p
@@ -220,6 +260,7 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
         AND (:category IS NULL OR p.category = :category)
         AND (:city IS NULL OR p.city = :city OR p.state = :city)
         AND (:accessLevel IS NULL OR p.accessibility_level = :accessLevel)
+        AND (:country IS NULL OR p.country_code = :country)
         ORDER BY p.created_at DESC
     """,
     countQuery = """
@@ -233,6 +274,7 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
         AND (:category IS NULL OR p.category = :category)
         AND (:city IS NULL OR p.city = :city OR p.state = :city)
         AND (:accessLevel IS NULL OR p.accessibility_level = :accessLevel)
+        AND (:country IS NULL OR p.country_code = :country)
     """,
     nativeQuery = true)
     fun searchApprovedWithAllFilters(
@@ -240,6 +282,7 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
         @Param("category") category: String?,
         @Param("city") city: String?,
         @Param("accessLevel") accessLevel: String?,
+        @Param("country") country: String? = null,
         pageable: Pageable
     ): Page<Place>
 }

@@ -1,8 +1,8 @@
 package com.wheelcheck.place
 
 import com.wheelcheck.admin.UpdatePlaceRequest
+import com.wheelcheck.aggregation.GeoRegionResolver
 import com.wheelcheck.aggregation.LiveEnrichmentService
-import com.wheelcheck.aggregation.MalaysiaGeoUtils
 import com.wheelcheck.common.AccessLevel
 import com.wheelcheck.common.Category
 import com.wheelcheck.enrichment.AiEnrichmentRepository
@@ -29,12 +29,11 @@ class PlaceService(
     private val aiEnrichmentRepository: AiEnrichmentRepository? = null
 ) {
     private val geometryFactory = GeometryFactory(PrecisionModel(), 4326)
-    @Volatile
-    private var cachedFilters: Pair<Long, Map<String, Any>>? = null
+    private val cachedFiltersByCountry = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Map<String, Any>>>()
     private val filtersCacheTtlMs = 10 * 60 * 1000L
 
     fun invalidateFiltersCache() {
-        cachedFilters = null
+        cachedFiltersByCountry.clear()
     }
 
     @Transactional(readOnly = true)
@@ -85,9 +84,20 @@ class PlaceService(
         }
         val dbDtos = dbPlaces.withEnrichment()
 
-        // Fire-and-forget background shadow enrichment (never blocks the response)
-        // This seeds new OSM places into DB for future requests
-        liveEnrichmentService?.triggerShadowEnrichAsync(request.latitude, request.longitude, request.radius)
+        // For sparse/unseeded areas (e.g. Germany or new cities), query live Overpass on-demand
+        // and merge immediately; otherwise keep background shadow enrichment non-blocking.
+        if (dbDtos.size < 10 && liveEnrichmentService != null) {
+            val liveDtos = liveEnrichmentService.fetchLiveCandidates(
+                request.latitude,
+                request.longitude,
+                request.radius
+            )
+            if (liveDtos.isNotEmpty()) {
+                return liveEnrichmentService.mergeAndDedupe(dbDtos, liveDtos)
+            }
+        } else {
+            liveEnrichmentService?.triggerShadowEnrichAsync(request.latitude, request.longitude, request.radius)
+        }
 
         return dbDtos
     }
@@ -151,6 +161,7 @@ class PlaceService(
         category: String?,
         city: String?,
         accessLevel: String?,
+        country: String? = null,
         pageable: Pageable
     ): Page<PlaceDto> {
         val q = query?.takeIf { it.isNotBlank() }?.let { expandAbbreviations(it) }
@@ -161,6 +172,7 @@ class PlaceService(
             try { AccessLevel.valueOf(it.uppercase()) } catch (_: Exception) { null }
         }
         val c = city?.takeIf { it.isNotBlank() }
+        val normalizedCountry = country?.trim()?.uppercase()?.takeIf { it.length == 2 }
 
         val unsorted = PageRequest.of(pageable.pageNumber, pageable.pageSize)
 
@@ -169,6 +181,7 @@ class PlaceService(
             category = cat?.name,
             city = c,
             accessLevel = access?.name,
+            country = normalizedCountry,
             pageable = unsorted
         )
 
@@ -215,22 +228,38 @@ class PlaceService(
     }
 
     @Transactional(readOnly = true)
-    fun getAvailableFilters(): Map<String, Any> {
+    fun getAvailableFilters(country: String? = null): Map<String, Any> {
+        val normalizedCountry = country?.trim()?.uppercase()?.takeIf { it.length == 2 }
+        val cacheKey = normalizedCountry ?: "ALL"
         val now = System.currentTimeMillis()
-        cachedFilters?.let { (timestamp, data) ->
+        cachedFiltersByCountry[cacheKey]?.let { (timestamp, data) ->
             if (now - timestamp < filtersCacheTtlMs) {
                 return data
             }
         }
-        val states = placeRepository.findDistinctStatesWithCount()
-        val categories = placeRepository.findDistinctCategoriesWithCount()
-        val cities = placeRepository.findDistinctCitiesWithCount()
+        val countries = placeRepository.findDistinctCountriesWithCount()
+        val states = if (normalizedCountry != null) {
+            placeRepository.findDistinctStatesWithCountByCountry(normalizedCountry)
+        } else {
+            placeRepository.findDistinctStatesWithCount()
+        }
+        val categories = if (normalizedCountry != null) {
+            placeRepository.findDistinctCategoriesWithCountByCountry(normalizedCountry)
+        } else {
+            placeRepository.findDistinctCategoriesWithCount()
+        }
+        val cities = if (normalizedCountry != null) {
+            placeRepository.findDistinctCitiesWithCountByCountry(normalizedCountry)
+        } else {
+            placeRepository.findDistinctCitiesWithCount()
+        }
         val fresh = mapOf(
+            "countries" to countries,
             "regions" to states,
             "categories" to categories,
             "cities" to cities
         )
-        cachedFilters = now to fresh
+        cachedFiltersByCountry[cacheKey] = now to fresh
         return fresh
     }
 
@@ -245,7 +274,7 @@ class PlaceService(
             Coordinate(request.longitude, request.latitude)
         )
 
-        val geo = MalaysiaGeoUtils.lookup(request.latitude, request.longitude)
+        val geo = GeoRegionResolver.resolve(request.latitude, request.longitude)
 
         // Community-submitted places start as PENDING (need admin approval)
         // OSM/seeded data stays APPROVED
@@ -258,6 +287,8 @@ class PlaceService(
             address = request.address,
             city = request.city.ifBlank { geo.city },
             state = geo.state,
+            countryCode = geo.countryCode,
+            country = geo.country,
             category = request.category,
             accessibilityLevel = AccessLevel.UNKNOWN,
             reviewCount = 0,
@@ -330,14 +361,16 @@ class PlaceService(
         val place = placeRepository.findByIdOrNull(placeId)
             ?: throw NoSuchElementException("Place not found: $placeId")
 
-        val geo = MalaysiaGeoUtils.lookup(request.latitude, request.longitude)
+        val geo = GeoRegionResolver.resolve(request.latitude, request.longitude)
         val updated = place.copy(
             name = request.name,
             nameMs = request.nameMs,
             location = geometryFactory.createPoint(Coordinate(request.longitude, request.latitude)),
             address = request.address,
             city = request.city.ifBlank { geo.city },
-            state = geo.state,
+            state = geo.state ?: place.state,
+            countryCode = geo.countryCode ?: place.countryCode,
+            country = geo.country ?: place.country,
             category = request.category,
             accessibilityLevel = request.accessibilityLevel,
             updatedAt = Instant.now()
@@ -385,6 +418,8 @@ class PlaceService(
         address = address,
         city = city,
         state = state,
+        countryCode = countryCode,
+        country = country,
         category = category,
         accessibilityLevel = accessibilityLevel,
         reviewCount = reviewCount,

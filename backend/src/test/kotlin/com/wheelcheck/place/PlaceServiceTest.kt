@@ -124,6 +124,7 @@ class PlaceServiceTest {
 
     @Test
     fun `getAvailableFilters caches results and invalidates on place creation`() {
+        every { placeRepository.findDistinctCountriesWithCount() } returns listOf(mapOf("code" to "MY", "name" to "Malaysia", "count" to 10))
         every { placeRepository.findDistinctStatesWithCount() } returns listOf(mapOf("name" to "Selangor", "count" to 10))
         every { placeRepository.findDistinctCategoriesWithCount() } returns listOf(mapOf("name" to "RESTAURANT", "count" to 5))
         every { placeRepository.findDistinctCitiesWithCount() } returns listOf(mapOf("name" to "Petaling Jaya", "count" to 8))
