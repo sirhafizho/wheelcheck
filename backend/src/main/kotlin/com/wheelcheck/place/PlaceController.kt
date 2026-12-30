@@ -119,8 +119,11 @@ class PlaceController(
     }
     
     @GetMapping("/search")
-    fun searchPlaces(@RequestParam name: String): ResponseEntity<List<PlaceDto>> {
-        val places = placeService.searchByName(name)
+    fun searchPlaces(
+        @RequestParam name: String,
+        @RequestParam(required = false) country: String?
+    ): ResponseEntity<List<PlaceDto>> {
+        val places = placeService.searchByName(name, country)
         return ResponseEntity.ok(places)
     }
 

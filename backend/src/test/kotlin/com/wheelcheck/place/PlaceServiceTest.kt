@@ -114,12 +114,12 @@ class PlaceServiceTest {
             )
         )
         
-        every { placeRepository.findByNameContainingIgnoreCaseLimited("restaurant") } returns places
+        every { placeRepository.findByNameContainingIgnoreCaseLimited("restaurant", null) } returns places
         
         val results = placeService.searchByName("restaurant")
         
         assertEquals(2, results.size)
-        verify { placeRepository.findByNameContainingIgnoreCaseLimited("restaurant") }
+        verify { placeRepository.findByNameContainingIgnoreCaseLimited("restaurant", null) }
     }
 
     @Test

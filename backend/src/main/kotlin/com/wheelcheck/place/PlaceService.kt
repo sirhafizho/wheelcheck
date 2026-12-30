@@ -11,6 +11,7 @@ import com.wheelcheck.search.PlaceEmbeddingRepository
 import org.locationtech.jts.geom.Coordinate
 import org.locationtech.jts.geom.GeometryFactory
 import org.locationtech.jts.geom.PrecisionModel
+import org.springframework.context.event.EventListener
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
@@ -34,6 +35,11 @@ class PlaceService(
 
     fun invalidateFiltersCache() {
         cachedFiltersByCountry.clear()
+    }
+
+    @EventListener
+    fun onPlacesEnriched(_event: LiveEnrichmentService.PlacesEnrichedEvent) {
+        invalidateFiltersCache()
     }
 
     @Transactional(readOnly = true)
@@ -107,8 +113,9 @@ class PlaceService(
     }
 
     @Transactional(readOnly = true)
-    fun searchByName(name: String): List<PlaceDto> {
-        return placeRepository.findByNameContainingIgnoreCaseLimited(expandAbbreviations(name)).withEnrichment()
+    fun searchByName(name: String, country: String? = null): List<PlaceDto> {
+        val normalizedCountry = country?.trim()?.uppercase()?.takeIf { it.length == 2 }
+        return placeRepository.findByNameContainingIgnoreCaseLimited(expandAbbreviations(name), normalizedCountry).withEnrichment()
     }
 
     @Transactional(readOnly = true)

@@ -7,6 +7,7 @@ import { PlusIcon, FunnelIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useRecentPlaces } from '@/hooks/useRecentPlaces';
 import { api } from '@/lib/api';
+import { COUNTRY_PRESETS, formatCountryOptionLabel } from '@/lib/regions';
 import type { Place } from '@/lib/types';
 import { PlaceCard } from '@/components/places/PlaceCard';
 import { PlacesSidebar } from '@/components/places/PlacesSidebar';
@@ -211,11 +212,81 @@ export default function PlacesPage({ params }: PlacesPageProps) {
 
           {/* Main content */}
           <div className="flex-1 min-w-0">
+            {/* Country quick-filter bar (always visible) */}
+            <div className="mb-3 flex flex-wrap items-center gap-2" data-testid="places-country-bar">
+              <button
+                type="button"
+                data-testid="country-pill-ALL"
+                onClick={() => {
+                  setSelectedCountry('');
+                  setSelectedRegion('');
+                }}
+                className={`rounded-full px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors min-h-[36px] ${
+                  selectedCountry === ''
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50'
+                }`}
+              >
+                🌍 {tFilters('allCountries')}
+              </button>
+              {COUNTRY_PRESETS.map((preset) => {
+                const countInfo = filters?.countries?.find((c) => c.code === preset.code);
+                const isActive = selectedCountry === preset.code;
+                return (
+                  <button
+                    key={preset.code}
+                    type="button"
+                    data-testid={`country-pill-${preset.code}`}
+                    onClick={() => {
+                      setSelectedCountry(isActive ? '' : preset.code);
+                      setSelectedRegion('');
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors min-h-[36px] ${
+                      isActive
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    {preset.flag} {preset.name}
+                    {countInfo ? ` (${countInfo.count.toLocaleString()})` : ''}
+                  </button>
+                );
+              })}
+              {filters?.countries
+                ?.filter((c) => c.code && !COUNTRY_PRESETS.some((p) => p.code === c.code))
+                .map((c) => {
+                  const code = c.code!;
+                  const isActive = selectedCountry === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      data-testid={`country-pill-${code}`}
+                      onClick={() => {
+                        setSelectedCountry(isActive ? '' : code);
+                        setSelectedRegion('');
+                      }}
+                      className={`rounded-full px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors min-h-[36px] ${
+                        isActive
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50'
+                      }`}
+                    >
+                      {formatCountryOptionLabel(code, c.name)} ({c.count.toLocaleString()})
+                    </button>
+                  );
+                })}
+            </div>
+
             {/* Search + filter toggle */}
             <div className="mb-4 flex gap-2">
               <div className="flex-1">
                 <SearchInput
-                  placeholder={t('searchPlaceholder')}
+                  placeholder={
+                    selectedCountry
+                      ? `${t('searchPlaceholder')} (${COUNTRY_PRESETS.find((c) => c.code === selectedCountry)?.name ?? selectedCountry})`
+                      : t('searchPlaceholder')
+                  }
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />

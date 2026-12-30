@@ -75,6 +75,7 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
         WHERE (LOWER(REPLACE(name, ' ', '')) LIKE LOWER(CONCAT('%%', REPLACE(:name, ' ', ''), '%%'))
            OR name ILIKE CONCAT('%%', :name, '%%'))
         AND status = 'APPROVED'
+        AND (:country IS NULL OR country_code = :country)
         ORDER BY 
             CASE WHEN name ILIKE :name THEN 0
                  WHEN name ILIKE CONCAT(:name, '%%') THEN 1
@@ -83,7 +84,10 @@ interface PlaceRepository : JpaRepository<Place, UUID> {
             END
         LIMIT 50
     """, nativeQuery = true)
-    fun findByNameContainingIgnoreCaseLimited(@Param("name") name: String): List<Place>
+    fun findByNameContainingIgnoreCaseLimited(
+        @Param("name") name: String,
+        @Param("country") country: String? = null
+    ): List<Place>
     
     fun findByOsmId(osmId: String): Place?
 

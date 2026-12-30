@@ -17,12 +17,20 @@ import { useGeolocation } from '@/hooks/useGeolocation';
 import { useRecentPlaces } from '@/hooks/useRecentPlaces';
 import { usePlaces } from '@/hooks/usePlaces';
 import { MAP_CONFIG } from '@/lib/constants';
+import {
+  ALL_CITY_PRESETS,
+  COUNTRY_PRESETS,
+  getCountryPreset,
+  isWithinCountryBounds,
+  type CityPreset,
+} from '@/lib/regions';
 import type { AccessibilityFeature, Place, AccessLevel } from '@/lib/types';
 import { formatDistance, formatWheelchairDistance, matchesAccessibilityFilters } from '@/lib/utils';
 
 const MAX_SUGGESTIONS = 8;
 const SEARCH_FLY_TO_ZOOM = 18;
 const MAP_VIEWPORT_KEY = 'wheelcheck_map_viewport';
+const SELECTED_COUNTRY_KEY = 'wheelcheck_selected_country';
 const DATA_SOURCE_SHORT_LABELS: Record<string, string> = {
   OSM: 'OpenStreetMap',
   PRASARANA_GTFS: 'Prasarana GTFS',
@@ -182,6 +190,10 @@ export default function HomePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [selectedCountry, setSelectedCountry] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return sessionStorage.getItem(SELECTED_COUNTRY_KEY) || '';
+  });
   const [geoSuggestions, setGeoSuggestions] = useState<Array<{ place_id: number; display_name: string; lat: string; lon: string }>>([]);
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [activePlaceId, setActivePlaceId] = useState<string | null>(null);
@@ -225,6 +237,7 @@ export default function HomePage() {
     if (debouncedSearch) {
       return {
         query: debouncedSearch,
+        country: selectedCountry || undefined,
         accessibilityFeatures: activeFilters,
       };
     }
@@ -244,7 +257,7 @@ export default function HomePage() {
       radius: 5000,
       accessibilityFeatures: activeFilters,
     };
-  }, [activeFilters, debouncedSearch, debouncedViewport, mapCenter]);
+  }, [activeFilters, debouncedSearch, debouncedViewport, mapCenter, selectedCountry]);
 
   const { places: fetchedPlaces, loading: placesLoading } = usePlaces(placeSearchParams);
   const places = useMemo(
@@ -282,21 +295,24 @@ export default function HomePage() {
   const isSearching = debouncedSearch.length > 0;
   const suggestions = debouncedSearch.length >= 2 ? places.slice(0, MAX_SUGGESTIONS) : [];
   const suggestionsPending = normalizedQuery.length >= 2 && (debouncedSearch !== normalizedQuery || placesLoading);
-  const shouldShowSuggestionPanel = searchFocused && showSuggestions && normalizedQuery.length >= 2;
+  const shouldShowSuggestionPanel = searchFocused && showSuggestions;
+  const activeCountryPreset = getCountryPreset(selectedCountry);
+  const cityPresetsForDropdown = activeCountryPreset ? activeCountryPreset.cities : ALL_CITY_PRESETS;
 
-  // Global geocoding fallback when searching a city/address outside seeded DB (e.g. Berlin, Munich)
+  // Global geocoding jump suggestions alongside DB matches when searching any city/address
   useEffect(() => {
-    if (!searchFocused || debouncedSearch.length < 2 || placesLoading || suggestions.length >= 3) {
+    if (!searchFocused || debouncedSearch.length < 2) {
       if (debouncedSearch.length < 2) setGeoSuggestions([]);
       return;
     }
 
     let cancelled = false;
-    fetch(`/api/nominatim/search?q=${encodeURIComponent(debouncedSearch)}&locale=${locale}`)
+    const countryQuery = selectedCountry ? `&countrycodes=${encodeURIComponent(selectedCountry.toLowerCase())}` : '';
+    fetch(`/api/nominatim/search?q=${encodeURIComponent(debouncedSearch)}&locale=${locale}${countryQuery}`)
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (!cancelled && Array.isArray(data)) {
-          setGeoSuggestions(data.slice(0, 3));
+          setGeoSuggestions(data.slice(0, 2));
         }
       })
       .catch(() => {
@@ -306,7 +322,7 @@ export default function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [debouncedSearch, locale, placesLoading, searchFocused, suggestions.length]);
+  }, [debouncedSearch, locale, searchFocused, selectedCountry]);
 
   useEffect(() => () => {
     if (blurTimeoutRef.current) {
@@ -357,9 +373,42 @@ export default function HomePage() {
   };
 
   const focusSuggestions = () => {
-    if (normalizedQuery.length >= 2) {
-      setShowSuggestions(true);
+    setShowSuggestions(true);
+  };
+
+  const handleCountryChange = (nextCountry: string) => {
+    setSelectedCountry(nextCountry);
+    if (typeof window !== 'undefined') {
+      if (nextCountry) {
+        sessionStorage.setItem(SELECTED_COUNTRY_KEY, nextCountry);
+      } else {
+        sessionStorage.removeItem(SELECTED_COUNTRY_KEY);
+      }
     }
+    setSelectedPlace(null);
+    setActivePlaceId(null);
+
+    if (nextCountry) {
+      const preset = getCountryPreset(nextCountry);
+      const currentLat = mapViewport?.lat ?? mapCenter.lat;
+      const currentLng = mapViewport?.lng ?? mapCenter.lng;
+      if (preset && !isWithinCountryBounds(currentLat, currentLng, nextCountry)) {
+        setFlyToCoords(preset.center);
+      }
+    }
+  };
+
+  const handleCityPresetSelect = (city: CityPreset) => {
+    if (blurTimeoutRef.current) {
+      clearTimeout(blurTimeoutRef.current);
+    }
+    setSearchQuery('');
+    setSearchFocused(false);
+    setSelectedPlace(null);
+    setActivePlaceId(null);
+    setGeoSuggestions([]);
+    closeSuggestions();
+    setFlyToCoords({ lat: city.lat, lng: city.lng, zoom: city.zoom });
   };
 
   const flyToPlace = (place: Place) => {
@@ -489,6 +538,11 @@ export default function HomePage() {
       return;
     }
 
+    if (searchFocused) {
+      setShowSuggestions(true);
+      return;
+    }
+
     closeSuggestions();
   };
 
@@ -539,18 +593,36 @@ export default function HomePage() {
           }`}
         >
           <div className="flex items-center gap-2 px-3 py-2">
+            <select
+              aria-label={t('filters.country')}
+              data-testid="home-country-select"
+              value={selectedCountry}
+              onChange={(e) => handleCountryChange(e.target.value)}
+              className="max-w-[108px] sm:max-w-[136px] shrink-0 cursor-pointer border-r border-gray-200 bg-transparent pr-2 text-xs sm:text-sm font-medium text-gray-700 outline-none focus:text-emerald-700"
+            >
+              <option value="">🌍 {t('filters.allCountries')}</option>
+              {COUNTRY_PRESETS.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.flag} {c.name}
+                </option>
+              ))}
+            </select>
             <MagnifyingGlassIcon className="h-4 w-4 flex-shrink-0 text-gray-400" />
             <input
               ref={searchInputRef}
               type="search"
-              placeholder={`${t('home.searchPlaceholder')} (press /)`}
+              placeholder={
+                activeCountryPreset
+                  ? t('home.searchInCountryPlaceholder', { country: activeCountryPreset.name })
+                  : `${t('home.searchPlaceholder')} (press /)`
+              }
               value={searchQuery}
               onChange={handleSearchChange}
               onFocus={handleSearchFocus}
               onBlur={handleSearchBlur}
               onKeyDown={handleSearchKeyDown}
               aria-label={t('common.search')}
-              className="min-h-[24px] flex-1 bg-transparent text-sm text-gray-900 outline-none placeholder:text-gray-400"
+              className="min-w-0 min-h-[24px] flex-1 bg-transparent text-sm text-gray-900 outline-none placeholder:text-gray-400"
             />
             {searchQuery && (
               <button
@@ -623,7 +695,28 @@ export default function HomePage() {
             data-testid="search-suggestions"
             className="overflow-hidden rounded-2xl bg-white/85 shadow-2xl ring-1 ring-black/5 backdrop-blur-xl"
           >
-            {suggestionsPending ? (
+            {normalizedQuery.length < 2 ? (
+              <div className="p-3 space-y-2" data-testid="city-quick-jumps">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                  {t('home.exploreCities')}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {cityPresetsForDropdown.map((city) => (
+                    <button
+                      key={`${city.countryCode}-${city.name}`}
+                      type="button"
+                      data-testid="city-jump-chip"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => handleCityPresetSelect(city)}
+                      className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition-colors"
+                    >
+                      <span>{city.countryCode === 'DE' ? '🇩🇪' : '🇲🇾'}</span>
+                      <span>{city.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : suggestionsPending ? (
               <div className="flex items-center gap-3 px-4 py-3 text-sm text-gray-600">
                 <LoadingSpinner size="sm" />
                 <span>{t('common.loading')}</span>
@@ -657,12 +750,17 @@ export default function HomePage() {
                                 ? t('places.addressNotAvailable')
                                 : place.address}
                             </p>
-                            <div className="mt-1.5 flex items-center gap-1.5">
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                               <AccessBadge level={place.accessibilityLevel} />
                               <AiVerdictBadge aiAccessible={place.aiAccessible} aiConfidenceTier={place.aiConfidenceTier} />
                               {category && (
                                 <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
                                   {category}
+                                </span>
+                              )}
+                              {place.countryCode && (
+                                <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">
+                                  {place.city ? `${place.city}, ${place.countryCode}` : place.countryCode}
                                 </span>
                               )}
                             </div>
@@ -687,7 +785,7 @@ export default function HomePage() {
                         <MapPinIcon className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-xs font-medium text-gray-700">{geo.display_name}</p>
-                          <p className="text-[10px] text-emerald-600">Jump map to this location</p>
+                          <p className="text-[10px] text-emerald-600">{t('home.jumpToLocation')}</p>
                         </div>
                       </div>
                     </button>

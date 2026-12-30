@@ -21,8 +21,11 @@
   },
   "home": {
     "title": "Find Accessible Places",
-    "subtitle": "Discover wheelchair-friendly venues across Malaysia",
+    "subtitle": "Discover wheelchair-friendly venues near you and worldwide",
     "searchPlaceholder": "Search for a place...",
+    "searchInCountryPlaceholder": "Search place or city in {country}...",
+    "exploreCities": "Quick jump to a city",
+    "jumpToLocation": "Jump map to this location",
     "myLocation": "My Location",
     "nearMe": "Places near me",
     "addPlace": "Add a place",

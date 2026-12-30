@@ -21,8 +21,11 @@
   },
   "home": {
     "title": "Cari Tempat Boleh Diakses",
-    "subtitle": "Temui tempat mesra kerusi roda di seluruh Malaysia",
+    "subtitle": "Temui tempat mesra kerusi roda di Malaysia & seluruh dunia",
     "searchPlaceholder": "Cari tempat...",
+    "searchInCountryPlaceholder": "Cari tempat atau bandar di {country}...",
+    "exploreCities": "Teroka bandar popular",
+    "jumpToLocation": "Lompat peta ke lokasi ini",
     "myLocation": "Lokasi Saya",
     "nearMe": "Tempat berhampiran",
     "addPlace": "Tambah tempat",

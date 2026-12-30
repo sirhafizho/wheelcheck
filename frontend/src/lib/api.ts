@@ -175,9 +175,10 @@ class ApiClient {
 
     if (params.query) {
       const normalizedQuery = params.query.trim().toLowerCase();
+      const countryParam = params.country ? `&country=${encodeURIComponent(params.country)}` : '';
       const places = await cachedFetch(
-        `search:${normalizedQuery}`,
-        () => this.fetch<Place[]>(`/places/search?name=${encodeURIComponent(params.query!)}`),
+        `search:${params.country || 'ALL'}:${normalizedQuery}`,
+        () => this.fetch<Place[]>(`/places/search?name=${encodeURIComponent(params.query!)}${countryParam}`),
         CACHE_TTL.PLACE_LIST
       );
       return { data: places, total: places.length };

@@ -8,6 +8,7 @@ import org.locationtech.jts.geom.Coordinate
 import org.locationtech.jts.geom.GeometryFactory
 import org.locationtech.jts.geom.PrecisionModel
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Service
 import java.time.Instant
@@ -28,8 +29,10 @@ import kotlin.math.cos
 @Service
 class LiveEnrichmentService(
     private val osmAdapter: OsmOverpassAdapter,
-    private val placeRepository: PlaceRepository
+    private val placeRepository: PlaceRepository,
+    private val eventPublisher: ApplicationEventPublisher? = null
 ) {
+    data class PlacesEnrichedEvent(val savedCount: Int)
     private val logger = LoggerFactory.getLogger(LiveEnrichmentService::class.java)
     private val geometryFactory = GeometryFactory(PrecisionModel(), 4326)
     private val bgExecutor = Executors.newFixedThreadPool(2) { r ->
@@ -255,6 +258,7 @@ class LiveEnrichmentService(
 
         if (saved > 0) {
             logger.info("Shadow enrichment: saved $saved new places, skipped $skipped")
+            eventPublisher?.publishEvent(PlacesEnrichedEvent(saved))
         }
     }
 

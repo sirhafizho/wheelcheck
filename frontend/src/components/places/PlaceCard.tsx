@@ -94,8 +94,8 @@ export function PlaceCard({ place, locale }: PlaceCardProps) {
         {/* Footer: review count + location */}
         <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs text-gray-400">
           <span>{t('reviewCount', { count: place.reviewCount ?? 0 })}</span>
-          {(place.city || place.state) && (
-            <span className="truncate ml-2">{[place.city, place.state].filter(Boolean).join(', ')}</span>
+          {(place.city || place.state || place.countryCode) && (
+            <span className="truncate ml-2">{[place.city, place.state, place.countryCode].filter(Boolean).join(', ')}</span>
           )}
         </div>
       </article>
