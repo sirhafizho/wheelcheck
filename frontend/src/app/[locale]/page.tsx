@@ -190,10 +190,11 @@ export default function HomePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [selectedCountry, setSelectedCountry] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
-    return sessionStorage.getItem(SELECTED_COUNTRY_KEY) || '';
-  });
+  const [selectedCountry, setSelectedCountry] = useState<string>('');
+  useEffect(() => {
+    const stored = sessionStorage.getItem(SELECTED_COUNTRY_KEY);
+    if (stored) setSelectedCountry(stored);
+  }, []);
   const [geoSuggestions, setGeoSuggestions] = useState<Array<{ place_id: number; display_name: string; lat: string; lon: string }>>([]);
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [activePlaceId, setActivePlaceId] = useState<string | null>(null);

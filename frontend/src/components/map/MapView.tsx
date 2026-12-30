@@ -200,8 +200,12 @@ function MapUpdater({
     lastFlyToRef.current = flyTo;
 
     const targetZoom = flyTo.zoom ?? map.getZoom();
+    const cur = map.getCenter();
+    const isLongJump = Math.abs(cur.lat - flyTo.lat) > 1 || Math.abs(cur.lng - flyTo.lng) > 1;
 
-    if (flyTo.offset) {
+    if (isLongJump && !flyTo.offset) {
+      map.setView([flyTo.lat, flyTo.lng], targetZoom, { animate: false });
+    } else if (flyTo.offset) {
       // Offset upward so marker clears the bottom sheet (place selection)
       const mapHeight = map.getSize().y;
       const offsetPx = mapHeight * 0.25;

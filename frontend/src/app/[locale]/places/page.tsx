@@ -168,6 +168,15 @@ export default function PlacesPage({ params }: PlacesPageProps) {
     }
   };
 
+  const handleCountryPillClick = (nextCode: string) => {
+    if (nextCode === selectedCountry) return;
+    setPlaces([]);
+    setTotal(0);
+    setLoading(true);
+    setSelectedCountry(nextCode);
+    setSelectedRegion('');
+  };
+
   const hasMore = debouncedSearch.length === 0 && places.length < total;
   const isInitialLoad = loading && places.length === 0 && !debouncedSearch;
 
@@ -217,10 +226,7 @@ export default function PlacesPage({ params }: PlacesPageProps) {
               <button
                 type="button"
                 data-testid="country-pill-ALL"
-                onClick={() => {
-                  setSelectedCountry('');
-                  setSelectedRegion('');
-                }}
+                onClick={() => handleCountryPillClick('')}
                 className={`rounded-full px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors min-h-[36px] ${
                   selectedCountry === ''
                     ? 'bg-emerald-600 text-white shadow-sm'
@@ -237,10 +243,7 @@ export default function PlacesPage({ params }: PlacesPageProps) {
                     key={preset.code}
                     type="button"
                     data-testid={`country-pill-${preset.code}`}
-                    onClick={() => {
-                      setSelectedCountry(isActive ? '' : preset.code);
-                      setSelectedRegion('');
-                    }}
+                    onClick={() => handleCountryPillClick(isActive ? '' : preset.code)}
                     className={`rounded-full px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors min-h-[36px] ${
                       isActive
                         ? 'bg-emerald-600 text-white shadow-sm'
@@ -262,10 +265,7 @@ export default function PlacesPage({ params }: PlacesPageProps) {
                       key={code}
                       type="button"
                       data-testid={`country-pill-${code}`}
-                      onClick={() => {
-                        setSelectedCountry(isActive ? '' : code);
-                        setSelectedRegion('');
-                      }}
+                      onClick={() => handleCountryPillClick(isActive ? '' : code)}
                       className={`rounded-full px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors min-h-[36px] ${
                         isActive
                           ? 'bg-emerald-600 text-white shadow-sm'
