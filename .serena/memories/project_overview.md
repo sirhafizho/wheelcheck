@@ -1,7 +1,7 @@
 # WheelCheck - Project Overview
 
 ## Purpose
-WheelCheck is Malaysia's open-source wheelchair accessibility checker. It provides crowd-sourced venue accessibility data with Waze-style reporting, allowing users to check if venues are wheelchair-accessible before visiting.
+WheelCheck is Malaysia's open-source wheelchair accessibility checker. It provides crowd-sourced venue accessibility data with quick-tap reporting, allowing users to check if venues are wheelchair-accessible before visiting.
 
 ## Tech Stack
 - **Backend:** Spring Boot 3.x + Kotlin (Java 21+)
@@ -19,7 +19,7 @@ WheelCheck is Malaysia's open-source wheelchair accessibility checker. It provid
 ## Key Design Decisions
 - Malaysia-focused (BM + English bilingual)
 - Anonymous contributions (lowest barrier for OKU users)
-- Waze-style quick reporting (< 30 seconds)
+- Quick-tap guided reporting (< 30 seconds)
 - WCAG 2.2 Level AA compliance (app is FOR disabled users)
 - Free-tier infrastructure only ($0 running cost)
 - Open source from day one

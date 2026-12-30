@@ -2,7 +2,7 @@
 
 **Malaysia's open-source wheelchair accessibility checker.**
 
-Crowd-sourced venue accessibility data with Waze-style reporting. Check if a place is wheelchair-accessible before you visit — for the Malaysian OKU community.
+Crowd-sourced venue accessibility data with quick-tap community reporting. Check if a place is wheelchair-accessible before you visit — for the Malaysian OKU community.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
@@ -15,7 +15,7 @@ WheelCheck helps people with mobility impairments find accessible venues in Mala
 
 - **Search** venues with smart abbreviation support (KL, KB, KK, JB…) and semantic understanding
 - **Check** accessibility with AI-researched summaries + confidence tiers per venue
-- **Report** accessibility info in under 30 seconds (Waze-style 6-step wizard)
+- **Report** accessibility info in under 30 seconds (guided 6-step tap wizard)
 - **Upload photos** as evidence (ramps, doorways, toilets, parking)
 - **Bookmark** favourites and review them from their profile
 - **Browse** via map or accessible list view, with real-time shadow discovery from OSM

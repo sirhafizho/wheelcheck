@@ -6,7 +6,7 @@
 
 ## App Context (for AI agents reading this)
 
-WheelCheck is Malaysia's open-source crowdsourced wheelchair accessibility checker — think Waze for accessibility. Users search venues on a map, view accessibility verdicts (✅ Accessible / ⚠️ Partial / ❌ Not Accessible), and submit quick reports with photo evidence.
+WheelCheck is Malaysia's open-source crowdsourced wheelchair accessibility checker — community-powered accessibility mapping in real time. Users search venues on a map, view accessibility verdicts (✅ Accessible / ⚠️ Partial / ❌ Not Accessible), and submit quick reports with photo evidence.
 
 **Stack:**
 - Frontend: Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 (deployed on Vercel)

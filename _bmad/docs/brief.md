@@ -9,7 +9,7 @@ updated: 2026-05-11
 
 ## Executive Summary
 
-WheelCheck is Malaysia's first open-source wheelchair accessibility checker — a crowd-sourced platform where anyone can check if a venue is wheelchair-accessible before visiting. Think Waze, but for accessibility: quick community reports, real-time data, simple verdicts.
+WheelCheck is Malaysia's first open-source wheelchair accessibility checker — a crowd-sourced platform where anyone can check if a venue is wheelchair-accessible before visiting, built around quick community reports, real-time data, and simple verdicts.
 
 The app addresses a critical information gap: people with mobility impairments in Malaysia have no reliable way to know if a restaurant, mall, hospital, or government office is truly accessible before making the trip. Google Maps offers basic boolean flags ("wheelchair accessible entrance") but lacks the granularity needed — information about toilets, parking bays, internal navigation, and ramps is absent or unreliable.
 
@@ -39,7 +39,7 @@ A mobile-first Progressive Web App where users can:
 
 1. **Search** any venue in Malaysia and instantly see its accessibility verdict: ✅ Accessible / ⚠️ Partial / ❌ Not Accessible / ❓ Unknown
 2. **View details** — granular breakdown by entrance, toilet, parking, internal navigation, with photo evidence
-3. **Report** accessibility in under 30 seconds — Waze-style quick taps (not a long form)
+3. **Report** accessibility in under 30 seconds — tap-friendly guided flow (not a long form)
 4. **Confirm or deny** existing reports — community keeps data fresh
 5. **Browse** nearby accessible places on a map OR an accessible list view (for screen reader users)
 
@@ -100,7 +100,7 @@ The experience is designed for the users it serves: large touch targets, screen 
 ### In (Phase 1 MVP):
 - Venue search (by name, by location on map)
 - Accessibility verdict display with granular breakdown
-- Quick report flow (Waze-style)
+- Quick report flow (tap-friendly 6-step wizard)
 - Photo evidence upload
 - Confirm/deny existing reports
 - Map view + list view
