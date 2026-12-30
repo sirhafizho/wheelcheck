@@ -7,7 +7,6 @@ import {
   TileLayer,
   Tooltip,
   useMap,
-  useMapEvents,
 } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import L from 'leaflet';
@@ -252,21 +251,37 @@ function MapViewportReporter({
   onDragStart?: () => void;
 }) {
   const map = useMap();
+  const onChangeRef = useRef(onChange);
+  const onDragStartRef = useRef(onDragStart);
+  onChangeRef.current = onChange;
+  onDragStartRef.current = onDragStart;
+
   const updateViewport = useCallback(() => {
     const currentCenter = map.getCenter();
 
-    onChange({
+    onChangeRef.current({
       lat: Number(currentCenter.lat.toFixed(5)),
       lng: Number(currentCenter.lng.toFixed(5)),
       zoom: map.getZoom(),
     });
-  }, [map, onChange]);
+  }, [map]);
 
-  useMapEvents({
-    moveend: updateViewport,
-    zoomend: updateViewport,
-    dragstart: () => onDragStart?.(),
-  });
+  // Attach map listeners once per map instance so sibling effects (e.g. setView)
+  // never fire moveend while listeners are temporarily detached during re-render.
+  useEffect(() => {
+    const handleMoveOrZoomEnd = () => updateViewport();
+    const handleDragStart = () => onDragStartRef.current?.();
+
+    map.on('moveend', handleMoveOrZoomEnd);
+    map.on('zoomend', handleMoveOrZoomEnd);
+    map.on('dragstart', handleDragStart);
+
+    return () => {
+      map.off('moveend', handleMoveOrZoomEnd);
+      map.off('zoomend', handleMoveOrZoomEnd);
+      map.off('dragstart', handleDragStart);
+    };
+  }, [map, updateViewport]);
 
   useEffect(() => {
     updateViewport();
