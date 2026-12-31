@@ -954,6 +954,17 @@ export default function HomePage() {
                 Full Details
               </Link>
             </div>
+            <a
+              href={`https://www.google.com/search?q=${encodeURIComponent(
+                [selectedPlaceData.name, selectedPlaceData.city, selectedPlaceData.country].filter(Boolean).join(' ')
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="panel-search-google-btn"
+              className="flex items-center justify-center gap-1 rounded-lg border border-gray-200 bg-white px-2 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+            >
+              {t('places.searchOnGoogle')} ↗
+            </a>
             <Link
               href={`/${locale}/report/${selectedPlaceData.id}`}
               className="block w-full rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white text-center hover:bg-emerald-700 transition-colors"

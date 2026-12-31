@@ -103,4 +103,16 @@ describe('PlaceDetail', () => {
     screen.getByRole('button', { name: /report/i }).click();
     expect(onReportClick).toHaveBeenCalledTimes(1);
   });
+
+  it('renders Search on Google external link with place query', () => {
+    const place = { ...basePlace, city: 'Berlin', country: 'Germany' };
+    render(<PlaceDetail place={place} locale="en" />);
+    const link = screen.getByTestId('search-google-btn');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAttribute(
+      'href',
+      'https://www.google.com/search?q=Hospital%20Kuala%20Lumpur%20Berlin%20Germany'
+    );
+  });
 });

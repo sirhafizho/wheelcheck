@@ -167,6 +167,9 @@ export function PlaceDetail({ place, locale, onReportClick, onShowOnMapClick, on
   }, [place.id, onDelete, tPlaces]);
 
   const directionsUrl = `https://maps.google.com/maps?q=${place.latitude},${place.longitude}`;
+  const googleSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(
+    [place.name, place.city, place.country].filter(Boolean).join(' ')
+  )}`;
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -307,6 +310,16 @@ export function PlaceDetail({ place, locale, onReportClick, onShowOnMapClick, on
               </Button>
             ) : null}
           </div>
+          <a
+            href={googleSearchUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="search-google-btn"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 min-h-[44px]"
+          >
+            <ArrowTopRightOnSquareIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {tPlaces('searchOnGoogle')}
+          </a>
           <Button variant="primary" fullWidth onClick={onReportClick} className="min-h-[44px]">
             {tCommon('report')}
           </Button>

@@ -109,6 +109,7 @@
       "SEED": "Seed data"
     },
     "getDirections": "Get Directions",
+    "searchOnGoogle": "Search on Google",
     "aiReasoning": {
       "title": "AI Accessibility Research",
       "reasoning": "Reasoning",
